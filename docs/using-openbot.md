@@ -470,13 +470,12 @@ it reads, the button's name changes to **Stop reading**. Press it to stop at onc
 - Leaving the conversation, or opening another one, stops it.
 - A long reply starts quickly and goes on in order. Markup and code blocks aren't read: a link is
   read as its text, and a code block is skipped.
-- Where your organization's OpenBot has a reading service, it speaks the reply and you hear its voice.
-  Otherwise your own device reads it, with a voice installed on that device in the language OpenBot
-  is set to.
+- Depending on how your OpenBot is set up, OpenBot reads the reply in one of its own voices, or your
+  device reads it with a voice installed on it, in your browser's language.
 
 There's no button under a reply with nothing to read, such as one that is only code, or when
-this OpenBot doesn't offer reading aloud. A device with no installed voice in your language doesn't
-get one either. On a device that reads, a voice that sends the text to its maker isn't used.
+this OpenBot doesn't offer reading aloud. A device with no installed voice in your browser's
+language doesn't get one either. On a device that reads, a voice that sends the text to its maker isn't used.
 
 To pick a voice, or to hide the button, open Settings → General and use **Read aloud**, under
 **Replies**. **No read aloud button** hides it under every reply. The other choices are the voices,

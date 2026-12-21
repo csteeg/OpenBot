@@ -736,38 +736,22 @@ what the installation offers: the `readAloud` value in the deployment's capabili
 | `device` | Only a voice that runs on the person's own device reads. A voice that sends the text to its maker is not used. |
 | absent or unknown | No Read aloud button, and no Read aloud setting. |
 
-Audio configuration is independent of the chat model provider; neither `OPENAI_BASE_URL` nor
-`OPENAI_API_KEY` is inherited. These server settings are proposed, modelled on dictation's. The
-CopilotKit server does not read them or serve `createSpeech` yet, so today only `device` can be
-offered, and `server` waits for that server work.
+A person can choose a voice for themselves, or turn the button off: the `readAloudVoice`
+preference. `"off"` hides the button, and null uses the installation's default voice. Any other
+value is a voice, and what a server accepts as one depends on `readAloud`:
 
-| Variable | Meaning |
-| --- | --- |
-| `SPEECH_PROVIDER` | `openai-compatible`, the first speech adapter. Unset with all other speech variables unset turns `server` off. Setting any of them requires this, `SPEECH_BASE_URL` and `SPEECH_MODEL`, or the server refuses to start. |
-| `SPEECH_BASE_URL` | Required. Explicit HTTP(S) API base URL, including the version path if required, with no credentials, query or fragment. The adapter appends `/audio/speech`. |
-| `SPEECH_MODEL` | Required model name, passed verbatim to the configured service. |
-| `SPEECH_VOICE` | The voice used when a request names none, and the one marked **(default)** in the person's setting. A voice id the service accepts. |
-| `SPEECH_API_KEY` | Dedicated server-side bearer credential. Optional for services that intentionally require no authentication. |
+- With `server`, only a voice id that `listSpeechVoices` lists. The server refuses any other id with
+  a 400.
+- With `device`, any id of up to 128 characters. Only the person's device knows its voices, so the
+  server can't check one. The app never sends a device voice to `createSpeech`.
 
-The voice list that `listSpeechVoices` returns, with an id, a name and a language for each voice,
-needs one more setting: an OpenAI-compatible service has no voice list of its own to ask. Whoever
-builds the server work chooses its shape, for example a comma-separated `SPEECH_VOICES` of the ids to
-offer, whose first is the default when `SPEECH_VOICE` is unset. A request that names a voice outside
-the list is refused with a 400.
-
-A person can choose any voice in the list for themselves, or turn the button off (the
-`readAloudVoice` preference). The server stores only `"off"`, null or a voice on the list.
-
-The reply's text goes to the configured service, so it leaves OpenBot as dictation's audio does.
-Choose a service you are allowed to send replies to. The app turns the reply into plain text first,
-and the server removes `<` and `>` again before sending, so markup such as SSML never reaches the
-service as markup. A request holds at most 4096 characters, so a longer reply is read in several
-requests, one at a time. Each person has one request at a time and a limit per minute, which answers
-429. OpenBot keeps neither the text nor the audio, and the response is `private, no-store`. Your
-configured service's retention policy still applies.
-
-For OpenAI, set the base URL to `https://api.openai.com/v1` and select a speech model. A compatible
-local endpoint can use its own address and model name. See the [OpenAI text to speech guide](https://developers.openai.com/api/docs/guides/text-to-speech).
+With `server`, the reply's text goes to the speech service the server is set up with, so it leaves
+OpenBot as dictation's audio does. The app turns the reply into plain text first, and the server
+removes `<` and `>` again before sending, so markup such as SSML never reaches the service as
+markup. A request holds at most 4096 characters, so a longer reply is read in several requests, one
+at a time. Each person has one request at a time and a rate limit, and a request over it is answered
+with 429. OpenBot keeps neither the text nor the audio, and the response is `private, no-store`. The
+speech service's own retention policy still applies.
 
 Read aloud is separate from dictation and live voice calls and does not enable them.
 
