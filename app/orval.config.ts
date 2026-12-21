@@ -100,6 +100,8 @@ export default defineConfig({
           },
           // A bug report's attachment is bytes too.
           downloadBugReportAttachment: { mock: { data: new Blob([]) } },
+          // Read-aloud audio is bytes as well.
+          createSpeech: { mock: { data: new Blob([]) } },
           // A file of a Bot's skill, such as a PDF, is bytes as well.
           downloadBotSkillFile: { mock: { data: new Blob([]) } },
           // A run's trace comes as JSON or as text, picked between at random with a package the app
