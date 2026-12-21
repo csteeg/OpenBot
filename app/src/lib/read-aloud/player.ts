@@ -40,6 +40,16 @@ export type ReadAloudDeps = {
 /** How long to wait before the one second try after a 429 (the server's request of the person's own, just aborted, may still be closing). */
 const RETRY_AFTER_429_MS = 500;
 
+/** A 429 counts as the echo of our own abort only when it comes this soon after one. */
+const OWN_ABORT_WINDOW_MS = 3000;
+
+/**
+ * A silent clip, played once inside the press: Safari lets a page play audio only on an element that
+ * was started by a gesture, and the first chunk is ready long after the press.
+ */
+const SILENCE =
+  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
 const IDLE: ReadAloudState = { playing: null, loading: false, error: null };
 
 /**
@@ -89,6 +99,7 @@ export function createReadAloudPlayer(deps: ReadAloudDeps) {
   let run = 0;
   let controller: AbortController | null = null;
   let silence: (() => void) | null = null;
+  let lastAbortAt = Number.NEGATIVE_INFINITY;
 
   function set(next: ReadAloudState) {
     state = next;
@@ -101,7 +112,12 @@ export function createReadAloudPlayer(deps: ReadAloudDeps) {
         return await deps.speak(text, deps.voice(), signal);
       } catch (error) {
         const status = (error as { status?: number } | null)?.status;
-        if (again && status === 429 && !signal.aborted) {
+        if (
+          again &&
+          status === 429 &&
+          !signal.aborted &&
+          Date.now() - lastAbortAt < OWN_ABORT_WINDOW_MS
+        ) {
           await sleep(RETRY_AFTER_429_MS, signal);
           return attempt(false);
         }
@@ -140,8 +156,12 @@ export function createReadAloudPlayer(deps: ReadAloudDeps) {
     });
   }
 
-  async function playServer(id: number, chunks: string[], signal: AbortSignal) {
-    const audio = deps.audio ? deps.audio() : new Audio();
+  async function playServer(
+    id: number,
+    chunks: string[],
+    signal: AbortSignal,
+    audio: HTMLAudioElement,
+  ) {
     let next: Promise<Blob> = request(chunks[0] ?? "", signal);
     for (let index = 0; index < chunks.length; index++) {
       const pending = next;
@@ -188,6 +208,9 @@ export function createReadAloudPlayer(deps: ReadAloudDeps) {
 
   function stop() {
     run++;
+    if (controller && (state.playing || state.loading)) {
+      lastAbortAt = Date.now();
+    }
     controller?.abort();
     controller = null;
     silence?.();
@@ -211,7 +234,12 @@ export function createReadAloudPlayer(deps: ReadAloudDeps) {
       return;
     }
     set({ playing: answer, loading: true, error: null });
-    playServer(id, chunks, signal).catch((error: unknown) => {
+    // Inside the press, before any await: one element for every chunk, unlocked for playback.
+    const audio = deps.audio ? deps.audio() : new Audio();
+    audio.src = SILENCE;
+    audio.play().catch(() => {});
+    audio.pause();
+    playServer(id, chunks, signal, audio).catch((error: unknown) => {
       if (id !== run || signal.aborted) return;
       stop();
       set({

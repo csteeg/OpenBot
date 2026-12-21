@@ -47,9 +47,17 @@ class FakeAudio extends EventTarget {
   src = "";
   paused = true;
   played: string[] = [];
+  unlocks = 0;
+  /** What the next real play() rejects with, as a browser refusing autoplay does. */
+  refuse: DOMException | null = null;
   play() {
     this.paused = false;
+    if (this.src.startsWith("data:")) {
+      this.unlocks++;
+      return Promise.resolve();
+    }
     this.played.push(this.src);
+    if (this.refuse) return Promise.reject(this.refuse);
     return Promise.resolve();
   }
   pause() {
@@ -223,23 +231,44 @@ test("playing another answer aborts the first request before asking for the seco
   expect(player.getSnapshot().playing).toBe("b");
 });
 
+/** A speak whose first call hangs until aborted, like a request still open when the person moves on. */
+function hangingThen(after: (call: number) => Promise<Blob>) {
+  const calls: number[] = [];
+  const started = Date.now();
+  return {
+    calls,
+    speak(_text: string, _voice: string | null, signal: AbortSignal) {
+      calls.push(Date.now() - started);
+      if (calls.length === 1) {
+        return new Promise<Blob>((_resolve, reject) =>
+          signal.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          ),
+        );
+      }
+      return after(calls.length);
+    },
+  };
+}
+
 test("a 429 right after an own abort is tried once more after 500 ms, then reported", async () => {
   trackUrls();
   const audio = new FakeAudio();
-  const calls: number[] = [];
-  const started = Date.now();
-  const player = serverPlayer(async () => {
-    calls.push(Date.now() - started);
+  const fake = hangingThen(async () => {
     throw Object.assign(new Error("Too many requests"), { status: 429 });
-  }, audio);
+  });
+  const player = serverPlayer(fake.speak, audio);
 
   player.play("a", "Some text to read.");
+  player.play("b", "Some other text.");
   await waitFor(() => expect(player.getSnapshot().error).not.toBeNull(), {
     timeout: 3000,
   });
 
-  expect(calls).toHaveLength(2);
-  expect((calls[1] ?? 0) - (calls[0] ?? 0)).toBeGreaterThanOrEqual(450);
+  expect(fake.calls).toHaveLength(3);
+  expect((fake.calls[2] ?? 0) - (fake.calls[1] ?? 0)).toBeGreaterThanOrEqual(
+    450,
+  );
   expect(player.getSnapshot()).toEqual({
     playing: null,
     loading: false,
@@ -247,21 +276,94 @@ test("a 429 right after an own abort is tried once more after 500 ms, then repor
   });
 });
 
-test("a 429 that clears on the retry plays", async () => {
+test("a 429 that clears on the retry after an own abort plays", async () => {
+  trackUrls();
+  const audio = new FakeAudio();
+  const fake = hangingThen(async (call) => {
+    if (call === 2)
+      throw Object.assign(new Error("slow down"), { status: 429 });
+    return mp3();
+  });
+  const player = serverPlayer(fake.speak, audio);
+
+  player.play("a", "Some text to read.");
+  player.play("b", "Some other text.");
+  await waitFor(() => expect(audio.played).toHaveLength(1), { timeout: 3000 });
+
+  expect(player.getSnapshot().error).toBeNull();
+});
+
+test("a real rate limit, with no abort before it, is reported at once without a retry", async () => {
   trackUrls();
   const audio = new FakeAudio();
   let calls = 0;
   const player = serverPlayer(async () => {
     calls++;
-    if (calls === 1)
-      throw Object.assign(new Error("slow down"), { status: 429 });
-    return mp3();
+    throw Object.assign(new Error("Too many requests"), { status: 429 });
   }, audio);
 
   player.play("a", "Some text to read.");
-  await waitFor(() => expect(audio.played).toHaveLength(1), { timeout: 3000 });
+  await waitFor(() =>
+    expect(player.getSnapshot().error).toBe("Too many requests"),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 700));
 
-  expect(player.getSnapshot().error).toBeNull();
+  expect(calls).toBe(1);
+});
+
+test("audio that the browser refuses to play sets the error, aborts what is queued and frees the url", async () => {
+  const urls = trackUrls();
+  const audio = new FakeAudio();
+  audio.refuse = new DOMException("play() failed", "NotAllowedError");
+  const fake = speaker();
+  const player = serverPlayer(fake.speak, audio);
+
+  player.play("a", LONG_ANSWER);
+  fake.open[0]?.resolve(mp3());
+  await waitFor(() => expect(player.getSnapshot().error).not.toBeNull());
+
+  expect(player.getSnapshot()).toEqual({
+    playing: null,
+    loading: false,
+    error: "Couldn't play the audio.",
+  });
+  // The next chunk was already asked for while the first played; it is given up.
+  expect(fake.asked).toHaveLength(2);
+  expect(fake.asked[1]?.signal.aborted).toBe(true);
+  expect(urls.size).toBe(0);
+});
+
+test("the press unlocks one audio element before any request is answered, and every chunk plays on it", async () => {
+  trackUrls();
+  const elements: FakeAudio[] = [];
+  const fake = speaker();
+  const player = createReadAloudPlayer({
+    mode: "server",
+    voice: () => null,
+    speak: fake.speak,
+    language: () => "en-US",
+    audio: () => {
+      const made = new FakeAudio();
+      elements.push(made);
+      return made as unknown as HTMLAudioElement;
+    },
+  });
+  const chunks = readAloudChunks(readAloudText(LONG_ANSWER));
+
+  player.play("a", LONG_ANSWER);
+
+  // Synchronously, inside the press: before speak has answered.
+  expect(elements).toHaveLength(1);
+  expect(elements[0]?.unlocks).toBe(1);
+  expect(elements[0]?.paused).toBe(true);
+  for (let index = 0; index < chunks.length; index++) {
+    fake.open[index]?.resolve(mp3());
+    await tick();
+    elements[0]?.end();
+    await tick();
+  }
+  expect(elements).toHaveLength(1);
+  expect(elements[0]?.played).toHaveLength(chunks.length);
 });
 
 test("a failed request sets the error, plays nothing and never falls back to the device voice", async () => {
