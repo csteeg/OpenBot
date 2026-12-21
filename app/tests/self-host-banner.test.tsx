@@ -94,6 +94,7 @@ function setup({
     selfHostBannerDismissed: dismissed,
     dismissedNotices: [],
     narration: null,
+    readAloudVoice: null,
     skin: "openbot",
     proactive: "on",
   };

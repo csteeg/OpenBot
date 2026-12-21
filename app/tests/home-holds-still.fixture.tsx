@@ -46,6 +46,7 @@ queryClient.setQueryData(deploymentCapabilitiesQueryOptions().queryKey, {
   selfHostBanner: false,
   localEvaluation: false,
   edition,
+  readAloud: null,
 } satisfies DeploymentCapabilities);
 queryClient.setQueryData(currentUserQueryOptions().queryKey, {
   id: "person",

@@ -280,6 +280,7 @@ class FakeServer {
           messageListEmphasis: "thread",
           selfHostBannerDismissed: false,
           narration: null,
+          readAloudVoice: null,
           skin: "openbot",
           proactive: "on",
         },

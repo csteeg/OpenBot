@@ -133,6 +133,7 @@ function queryClientWithEdition(
     selfHostBanner: false,
     localEvaluation: edition === "personal",
     edition,
+    readAloud: null,
   } satisfies DeploymentCapabilities);
   return queryClient;
 }

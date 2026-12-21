@@ -85,6 +85,7 @@ const preferences = (): UserPreferences => ({
   dismissedNotices: [],
   noticesDue: [],
   narration: null,
+  readAloudVoice: null,
   skin: "openbot",
   proactive: "on",
 });

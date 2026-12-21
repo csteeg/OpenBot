@@ -61,6 +61,7 @@ const chosen = window as unknown as {
 setCurrentOrganization("org_acme");
 queryClient.setQueryData(deploymentCapabilitiesQueryOptions().queryKey, {
   generativeUi: true,
+  readAloud: null,
   selfHostBanner: false,
   localEvaluation: false,
   edition: "team",

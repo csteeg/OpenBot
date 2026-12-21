@@ -115,6 +115,7 @@ test("successful writes update only the current account cache; failures preserve
     selfHostBannerDismissed: false,
     dismissedNotices: [],
     narration: null,
+    readAloudVoice: null,
     skin: "opendots",
     proactive: "on",
   });
@@ -128,6 +129,7 @@ test("successful writes update only the current account cache; failures preserve
         selfHostBannerDismissed: false,
         dismissedNotices: [],
         narration: null,
+        readAloudVoice: null,
         skin: "openbot",
         proactive: "on",
       },
@@ -146,6 +148,7 @@ test("successful writes update only the current account cache; failures preserve
     selfHostBannerDismissed: false,
     dismissedNotices: [],
     narration: null,
+    readAloudVoice: null,
     skin: "opendots",
     proactive: "on",
   });
@@ -163,6 +166,7 @@ test("successful writes update only the current account cache; failures preserve
     selfHostBannerDismissed: false,
     dismissedNotices: [],
     narration: null,
+    readAloudVoice: null,
     skin: "openbot",
     proactive: "on",
   });

@@ -189,6 +189,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       dismissedNotices: [],
       noticesDue: [],
       narration: null,
+      readAloudVoice: null,
       skin: "openbot",
       proactive: "on",
     });

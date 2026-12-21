@@ -315,6 +315,7 @@ function renderPanel() {
     selfHostBannerDismissed: true,
     dismissedNotices: [],
     narration: null,
+    readAloudVoice: null,
     skin: "openbot",
     proactive: "on",
   });
@@ -396,6 +397,7 @@ function renderSettings() {
     selfHostBannerDismissed: true,
     dismissedNotices: [],
     narration: null,
+    readAloudVoice: null,
     skin: "openbot",
     proactive: "on",
   });

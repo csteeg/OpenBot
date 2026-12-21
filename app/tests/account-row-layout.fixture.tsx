@@ -41,6 +41,7 @@ if (organization) {
   setCurrentOrganization("org_row");
   queryClient.setQueryData(deploymentCapabilitiesQueryOptions().queryKey, {
     generativeUi: true,
+    readAloud: null,
     selfHostBanner: false,
     localEvaluation: false,
     edition: "team",

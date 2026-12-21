@@ -140,6 +140,7 @@ afterAll(async () => {
 /** What the server says this OpenBot offers; `bugReports: false` is reporting switched off. */
 const CAPABILITIES: DeploymentCapabilities = {
   generativeUi: true,
+  readAloud: null,
   selfHostBanner: false,
   localEvaluation: false,
   edition: "team",

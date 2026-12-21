@@ -89,6 +89,7 @@ test("Help has Report a bug, which opens its screen with the page the person was
     selfHostBannerDismissed: true,
     dismissedNotices: [],
     narration: null,
+    readAloudVoice: null,
     skin: "openbot",
     proactive: "on",
   });

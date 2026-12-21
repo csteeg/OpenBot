@@ -265,6 +265,7 @@ class FakeOpenBot {
         messageListEmphasis: "thread",
         selfHostBannerDismissed: false,
         narration: null,
+        readAloudVoice: null,
         skin: "openbot",
         proactive: "on",
       });

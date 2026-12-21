@@ -89,6 +89,7 @@ function served(): UserPreferences {
     dismissedNotices: [...server.dismissed],
     noticesDue: due ? [STAR] : [],
     narration: null,
+    readAloudVoice: null,
     skin: "openbot",
     proactive: "on",
   };

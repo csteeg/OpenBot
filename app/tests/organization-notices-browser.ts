@@ -470,6 +470,7 @@ const PREFERENCES = GetPreferencesResponse.parse({
   dismissedNotices: [],
   noticesDue: [],
   narration: null,
+  readAloudVoice: null,
   skin: "openbot",
   proactive: "on",
   modelPicker: null,

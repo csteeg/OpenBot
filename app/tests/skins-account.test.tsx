@@ -79,6 +79,7 @@ function preferences(skin: UserPreferences["skin"]): UserPreferences {
     selfHostBannerDismissed: true,
     dismissedNotices: [],
     narration: null,
+    readAloudVoice: null,
     skin,
     proactive: "on",
   };

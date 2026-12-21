@@ -140,6 +140,7 @@ function renderSidebar() {
     selfHostBannerDismissed: true,
     dismissedNotices: [],
     narration: null,
+    readAloudVoice: null,
     skin: "openbot",
     proactive: "on",
   });

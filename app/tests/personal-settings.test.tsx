@@ -49,6 +49,7 @@ function capabilities(edition: "team" | "personal"): DeploymentCapabilities {
     selfHostBanner: false,
     localEvaluation: edition === "personal",
     edition,
+    readAloud: null,
   };
 }
 

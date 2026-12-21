@@ -9,7 +9,10 @@ import {
   queryOptions,
   useQuery,
 } from "@tanstack/react-query";
-import type { UpdatePreferencesRequest } from "@/lib/api/generated/model";
+import type {
+  Preferences,
+  UpdatePreferencesRequest,
+} from "@/lib/api/generated/model";
 import {
   getPreferences,
   updatePreferences,
@@ -32,7 +35,12 @@ function savePreferences(
     preferences as UpdatePreferencesRequest,
     { "Idempotency-Key": idempotencyKey() },
     { fallback },
-  );
+  ).then(withReadAloudVoice);
+}
+
+/** A server from before read aloud leaves its voice out of its answer: the installation's default voice. */
+function withReadAloudVoice(preferences: Preferences): UserPreferences {
+  return { ...preferences, readAloudVoice: preferences.readAloudVoice ?? null };
 }
 
 export function userPreferencesQueryOptions(userId: string | undefined) {
@@ -43,7 +51,7 @@ export function userPreferencesQueryOptions(userId: string | undefined) {
       getPreferences(organizationId(), "me", {
         signal,
         fallback: "Could not load your preferences",
-      }),
+      }).then(withReadAloudVoice),
   });
 }
 

@@ -205,6 +205,7 @@ function serving(served: Served = {}) {
           messageListEmphasis: "thread",
           selfHostBannerDismissed: true,
           narration: null,
+          readAloudVoice: null,
           skin: "openbot",
           proactive: served.proactive ?? "on",
         },

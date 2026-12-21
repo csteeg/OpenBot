@@ -101,6 +101,7 @@ const BEFORE: Omit<UserPreferences, "modelPicker"> = {
   selfHostBannerDismissed: true,
   dismissedNotices: [],
   narration: null,
+  readAloudVoice: null,
   skin: "openbot",
   proactive: "on",
 };

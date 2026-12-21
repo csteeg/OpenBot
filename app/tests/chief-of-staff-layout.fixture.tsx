@@ -995,6 +995,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         messageListEmphasis: "thread",
         selfHostBannerDismissed: true,
         narration: null,
+        readAloudVoice: null,
         skin: "openbot",
         proactive: "on",
       },

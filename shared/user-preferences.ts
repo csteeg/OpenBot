@@ -112,9 +112,10 @@ export type UserPreferences = {
   /**
    * The voice this person has a Bot's reply read aloud in, on every device they sign in from. Null
    * is the installation's default voice, `off` shows no read-aloud button, anything else is a voice
-   * for the installation's read-aloud mode. Absent from a server from before read aloud.
+   * for the installation's read-aloud mode. The app reads a server from before read aloud, which
+   * leaves it out, as null.
    */
-  readAloudVoice?: string | null;
+  readAloudVoice: string | null;
   /** How OpenBot looks for this person, on every device they sign in from. */
   skin: SkinId;
   /**

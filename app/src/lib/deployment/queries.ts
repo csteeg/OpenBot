@@ -130,6 +130,12 @@ export type DeploymentCapabilities = {
   appOrigin?: string;
   transcription?: boolean;
   voice?: boolean;
+  /**
+   * Who speaks a message aloud: the `server` (a voice of the installation's speech service), this
+   * `device` (the browser's own voices), or null where there is no read aloud, or the server is
+   * older than it.
+   */
+  readAloud: "server" | "device" | null;
   /** Whether a Bot can run inside OpenBot, with no address of its own. */
   builtInBots?: boolean;
   /**
@@ -769,6 +775,10 @@ export function deploymentCapabilitiesQueryOptions() {
         edition: body.edition === "personal" ? "personal" : "team",
         transcription: body.transcription === true,
         voice: body.voice === true,
+        readAloud:
+          body.readAloud === "server" || body.readAloud === "device"
+            ? body.readAloud
+            : null,
         builtInBots: body.builtInBots === true,
         isolatedBots: body.isolatedBots === true,
         // The other way round from the rest: a server that doesn't say reads as having computers.
