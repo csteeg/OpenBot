@@ -460,6 +460,29 @@ that to your **Standing instructions** once you approve the change on its card. 
 add a line such as "Answer in text, without drawings" yourself in **Settings**, under
 **Standing instructions**. Remove the line to have Bots draw again.
 
+## Read a reply aloud
+
+Under a Bot's finished reply, next to **Copy**, a **Read aloud** button reads the reply to you. While
+it reads, the button's name changes to **Stop reading**. Press it to stop at once.
+
+- One reply at a time. Pressing **Read aloud** under another reply stops the first one and starts
+  the new one.
+- Leaving the conversation, or opening another one, stops it.
+- A long reply starts quickly and goes on in order. Markup and code blocks aren't read: a link is
+  read as its text, and a code block is skipped.
+- Where your organization's OpenBot has a reading service, it speaks the reply and you hear its voice.
+  Otherwise your own device reads it, with a voice installed on that device in the language OpenBot
+  is set to.
+
+There's no button under a reply with nothing to read, such as one that is only code, or when
+this OpenBot doesn't offer reading aloud. A device with no installed voice in your language doesn't
+get one either. On a device that reads, a voice that sends the text to its maker isn't used.
+
+To pick a voice, or to hide the button, open Settings → General and use **Read aloud**, under
+**Replies**. **No read aloud button** hides it under every reply. The other choices are the voices,
+with the one OpenBot uses unless you choose another marked **(default)**. The row appears only where
+there is a voice to choose.
+
 ## Pictures from the web in an answer
 
 A picture a Bot puts in a reply, an artifact or a drawn answer that comes from another website
