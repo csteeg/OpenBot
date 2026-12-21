@@ -64,7 +64,8 @@ export function settingsScreenOf(after: unknown): {
     named.name !== undefined ||
     named.instructions !== undefined ||
     named.preferences?.skin !== undefined ||
-    named.preferences?.messageListEmphasis !== undefined;
+    named.preferences?.messageListEmphasis !== undefined ||
+    named.preferences?.readAloudVoice !== undefined;
   const onlyApprovals =
     !general &&
     named.approvals !== undefined &&
@@ -119,6 +120,7 @@ const PREFERENCE_TITLE: Record<string, string> = {
   messageListEmphasis: "Message list emphasis",
   proactive: "Proactivity from all your Bots",
   narration: "Narration",
+  readAloudVoice: "Read aloud",
 };
 
 /** Settings → Approvals' own row titles (shared/approval-settings-words.ts). */

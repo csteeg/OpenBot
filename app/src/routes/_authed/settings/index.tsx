@@ -9,6 +9,7 @@ import { DeleteAccountSection } from "@/components/settings/delete-account";
 import { KeyboardShortcutRows } from "@/components/settings/keyboard-shortcuts";
 import { MessageListPreference } from "@/components/settings/message-list-preference";
 import { NameRow } from "@/components/settings/profile";
+import { ReadAloudPreference } from "@/components/settings/read-aloud-preference";
 import { StandingInstructionsRow } from "@/components/settings/standing-instructions";
 import { StarOnGitHubButton } from "@/components/settings/star-on-github";
 import { ThemeRow } from "@/components/settings/theme-row";
@@ -93,6 +94,8 @@ function RouteComponent() {
         </PageRows>
         <MessageListPreference />
       </PageSection>
+      {/* Only where the installation offers reading a reply aloud. */}
+      <ReadAloudPreference />
       {/* Every app shortcut, from the registry the listeners match against. */}
       <PageSection id={KEYBOARD_SHORTCUTS_SECTION} title="Keyboard shortcuts">
         <KeyboardShortcutRows />
