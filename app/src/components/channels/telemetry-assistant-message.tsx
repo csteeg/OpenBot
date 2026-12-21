@@ -11,6 +11,7 @@ import {
   useResultVisibility,
 } from "@/lib/product-telemetry";
 import { ChatReportAction } from "./chat-report-action";
+import { ReadAloudButton } from "./read-aloud-button";
 import { WithFallbackNotice } from "./run-status";
 
 const ResultContext = createContext<{
@@ -83,6 +84,15 @@ function ResultAssistantMessage(props: CopilotChatAssistantMessageProps) {
       <WithFallbackNotice messageId={props.message.id}>
         <CopilotChatAssistantMessage
           {...props}
+          additionalToolbarItems={
+            <>
+              <ReadAloudButton
+                id={props.message.id}
+                markdown={props.message.content ?? ""}
+              />
+              {props.additionalToolbarItems}
+            </>
+          }
           copyButton={props.copyButton ?? ResultCopyButton}
           markdownRenderer={props.markdownRenderer ?? ResultMarkdownRenderer}
         />
@@ -112,10 +122,13 @@ export function ReplyToolbar({
   messageId,
   text,
   threadId,
+  readAloud = false,
 }: {
   messageId: string;
   text: string;
   threadId?: string;
+  /** Add Read aloud beside Copy: for a Bot's reply, not for the person's own message. */
+  readAloud?: boolean;
 }) {
   // The transcript only draws this once the reply has finished.
   const result = useMemo(
@@ -132,6 +145,7 @@ export function ReplyToolbar({
         <CopilotChatAssistantMessage.Toolbar>
           <div className="cpk:flex cpk:w-full cpk:items-center cpk:gap-1">
             <ResultCopyButton onClick={() => copyText(text)} />
+            {readAloud && <ReadAloudButton id={messageId} markdown={text} />}
           </div>
         </CopilotChatAssistantMessage.Toolbar>
       </div>

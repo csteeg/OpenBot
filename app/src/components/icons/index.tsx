@@ -249,6 +249,7 @@ import {
   Video01Icon,
   ViewIcon,
   ViewOffSlashIcon,
+  VolumeHighIcon,
   WebhookIcon,
   WindowsNewIcon,
   Wrench01Icon,
@@ -726,6 +727,7 @@ export const IconUsers = defineIcon("users", UserGroupIcon);
 export const IconUsersGroup = defineIcon("users-group", UserMultipleIcon);
 export const IconUserShield = defineIcon("user-shield", UserShield01Icon);
 export const IconVideo = defineIcon("video", Video01Icon);
+export const IconVolume = defineIcon("volume", VolumeHighIcon);
 export const IconWaveSine = defineIcon("wave-sine", AudioWave01Icon);
 export const IconWebhook = defineIcon("webhook", WebhookIcon);
 export const IconWorld = defineIcon("world", Globe02Icon);

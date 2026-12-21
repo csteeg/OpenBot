@@ -84,3 +84,6 @@ export function useReadAloud() {
     stop: player.stop,
   };
 }
+
+/** Silences whatever is being read, page-wide. Called when the conversation view is left. */
+export const stopReadAloud = player.stop;

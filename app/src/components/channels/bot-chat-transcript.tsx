@@ -1,4 +1,6 @@
 import { CopilotChat, useAgent } from "@copilotkit/react-core/v2";
+import { useEffect } from "react";
+import { stopReadAloud } from "@/lib/read-aloud/use-read-aloud";
 import { RunStatusCursor, RunStatusProvider } from "./run-status";
 import { TelemetryAssistantMessage } from "./telemetry-assistant-message";
 
@@ -17,6 +19,9 @@ export function BotChatTranscript({
 }) {
   // The same shared agent the chat binds, for what its runs say about themselves.
   const { agent } = useAgent({ agentId });
+  // Leaving the page, or moving to another conversation, is silent at once.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the thread is the trigger, not a value read.
+  useEffect(() => stopReadAloud, [threadId]);
   return (
     <RunStatusProvider agent={agent}>
       <CopilotChat

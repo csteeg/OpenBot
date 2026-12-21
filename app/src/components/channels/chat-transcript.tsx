@@ -217,6 +217,7 @@ import {
   unofferedTool,
 } from "@/lib/plugins/tool-result";
 import { useResultVisibility } from "@/lib/product-telemetry";
+import { stopReadAloud } from "@/lib/read-aloud/use-read-aloud";
 import {
   NO_SLACK_NAMES,
   type SlackNames,
@@ -1864,7 +1865,12 @@ function ReplyActions({
       data-reply-actions=""
       inert={!settled}
     >
-      <ReplyToolbar messageId={messageId} text={copy} threadId={threadId} />
+      <ReplyToolbar
+        messageId={messageId}
+        readAloud
+        text={copy}
+        threadId={threadId}
+      />
     </div>
   );
 }
@@ -3738,6 +3744,10 @@ export function ChatTranscript({
 }: ChatTranscriptProps) {
   // Drawn again when a step's result cut short here has been read back whole (`live-window.ts`).
   useSyncExternalStore(onReadBack, readBackCount);
+  // Leaving the conversation, or moving to another, is silent at once. Once per view, not once per
+  // button: a reply scrolled out of view must not stop the one being read elsewhere.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the thread is the trigger, not a value read.
+  useEffect(() => stopReadAloud, [threadId]);
   const isDrawn = useDrawnTool();
   // Which calls draw a component, so one asked for too early is left out. See `shared/tool-steps.ts`.
   const isComponent = useComponentTest();
