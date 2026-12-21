@@ -12,12 +12,40 @@ describe("readAloudText", () => {
     expect(readAloudText(md)).toBe("Plan\n\nBel de huisarts\n\nKlaar.");
   });
 
-  test("removes inline code, tilde fences, emphasis, bullets, quotes and images", () => {
+  test("removes tilde fences, emphasis, bullets, quotes and images", () => {
     const md =
       "- Use `npm i` _now_\n* ~~old~~ news\n> quoted __text__\n\n~~~\ncode\n~~~\n![logo](https://x/a.png) end";
     expect(readAloudText(md)).toBe(
-      "Use now\nold news\nquoted text\n\nlogo end",
+      "Use npm i now\nold news\nquoted text\n\nlogo end",
     );
+  });
+
+  test("inline code keeps its words and loses its backticks", () => {
+    expect(readAloudText("Run `bun test` in the app folder.")).toBe(
+      "Run bun test in the app folder.",
+    );
+    expect(readAloudText("Call ``a `quoted` name`` here.")).toBe(
+      "Call a quoted name here.",
+    );
+    // Tags inside inline code still go.
+    const out = readAloudText("Send `<speak>hi</speak>` now");
+    expect(out).not.toMatch(/[<>`]/);
+    expect(out).toContain("hi");
+  });
+
+  test("a code block indented inside a list item is left out", () => {
+    const md = [
+      "1. Install it:",
+      "",
+      "    ```bash",
+      "    bun install",
+      "    ```",
+      "",
+      "2. Then run it.",
+    ].join("\n");
+    const out = readAloudText(md);
+    expect(out).toBe("Install it:\n\nThen run it.");
+    expect(out).not.toContain("`");
   });
 
   test("removes HTML and SSML tags so no angle bracket is left", () => {
@@ -70,6 +98,36 @@ describe("readAloudText", () => {
     expect(out).not.toContain("---");
     expect(out).toBe("Naam, Leeftijd\nAnna, 30\nPiet, 41");
   });
+});
+
+describe("readAloudText on a hostile line", () => {
+  // One line of about 100 KB built to make a backtracking pattern try every start position again.
+  const SIZE = 100_000;
+  const line = (unit: string) =>
+    unit.repeat(Math.ceil(SIZE / unit.length)).slice(0, SIZE);
+  const cases: [string, string][] = [
+    ["images", line("![")],
+    ["links", line("[")],
+    ["link addresses", line("[a](")],
+    ["reference links", line("[a][")],
+    ["comments", line("<!--")],
+    ["bold", line("**x ")],
+    ["underscore bold", line("__x ")],
+    ["strikethrough", line("~~x ")],
+    ["inline code", line("``a`")],
+    ["emphasis", line("*x ")],
+    ["underscore emphasis", line(" _x")],
+    ["tags", line('<a b="')],
+    ["spaces before a heading's closing marks", `x${" ".repeat(SIZE)}y`],
+    ["spaces after a table's dashes", `|---${" ".repeat(SIZE)}x`],
+  ];
+  for (const [name, input] of cases) {
+    test(`${name} take linear time`, () => {
+      const started = performance.now();
+      readAloudChunks(readAloudText(input));
+      expect(performance.now() - started).toBeLessThan(250);
+    });
+  }
 });
 
 describe("readAloudChunks", () => {
