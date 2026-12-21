@@ -82,12 +82,25 @@ type Audio = {
 async function open(
   engine: string,
   readAloud: "server" | "device",
-): Promise<{ page: Page; speech: { text: string }[]; close(): Promise<void> }> {
+): Promise<{
+  page: Page;
+  speech: { text: string }[];
+  /** Settles once the page has the installation's answer about read aloud. */
+  deployment: Promise<unknown>;
+  close(): Promise<void>;
+}> {
   const browser = browsers.get(engine);
   if (!browser) throw new Error(`no ${engine}`);
   const context = await browser.newContext({ locale: "en-US" });
   const page = await context.newPage();
   page.on("pageerror", (error) => console.error(error));
+  // Listened for before the page loads: the app asks as it starts.
+  const deployment = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/deployment") && response.ok(),
+  );
+  // A test that never waits for it must not fail on it when the page closes.
+  deployment.catch(() => {});
   const speech: { text: string }[] = [];
   await page.route(`${ORIGIN}/**`, (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -118,7 +131,7 @@ async function open(
   });
   await page.goto(`${ORIGIN}/`);
   await page.getByRole("button", { name: "Copy" }).first().waitFor();
-  return { page, speech, close: () => context.close() };
+  return { page, speech, deployment, close: () => context.close() };
 }
 
 const audios = (page: Page) =>
@@ -150,6 +163,10 @@ describe.skipIf(!asked)("Read aloud under a reply", () => {
         await read.waitFor();
         await read.click();
         await page.getByRole("button", { name: "Stop reading" }).waitFor();
+        // The name changes as the press is handled, before the request is sent.
+        await waitUntil(() => speech.length > 0, "the speech request", {
+          every: 50,
+        });
         expect(speech).toHaveLength(1);
         expect(speech[0]?.text).toContain("Lisbon in late November");
 
@@ -189,7 +206,7 @@ describe.skipIf(!asked)("Read aloud under a reply", () => {
     }, 90_000);
 
     test(`${engine}: on the device, speaks with a local voice, and without one has no button`, async () => {
-      const { page, close } = await open(engine, "device");
+      const { page, deployment, close } = await open(engine, "device");
       try {
         const local = await page.evaluate(
           () =>
@@ -215,7 +232,14 @@ describe.skipIf(!asked)("Read aloud under a reply", () => {
           console.log(
             `${engine}: no local English voice (or no speechSynthesis) here; the speaking half is skipped`,
           );
-          await page.waitForTimeout(500);
+          // Once the page has the installation's answer and drew what it says, there is no button.
+          await deployment;
+          await page.evaluate(
+            () =>
+              new Promise((resolve) =>
+                requestAnimationFrame(() => requestAnimationFrame(resolve)),
+              ),
+          );
           expect(await read.count()).toBe(0);
           return;
         }
