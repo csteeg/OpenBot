@@ -109,6 +109,12 @@ export type UserPreferences = {
    * the Browser page asks before their first recording; the microphone stays closed until then.
    */
   narration: NarrationPreference | null;
+  /**
+   * The voice this person has a Bot's reply read aloud in, on every device they sign in from. Null
+   * is the installation's default voice, `off` shows no read-aloud button, anything else is a voice
+   * for the installation's read-aloud mode. Absent from a server from before read aloud.
+   */
+  readAloudVoice?: string | null;
   /** How OpenBot looks for this person, on every device they sign in from. */
   skin: SkinId;
   /**
@@ -130,6 +136,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   selfHostBannerDismissed: false,
   dismissedNotices: [],
   narration: null,
+  readAloudVoice: null,
   skin: DEFAULT_SKIN,
   proactive: "on",
   modelPicker: null,

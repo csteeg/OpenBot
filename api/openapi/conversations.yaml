@@ -3311,7 +3311,7 @@ paths:
       security:
         - webSession: []
         - appOAuth:
-            - conversations:write
+            - conversations:read
         - apiKey: []
       responses:
         '200':

@@ -34,14 +34,12 @@ test("a skin is one OpenBot ships, and nothing else", () => {
 
 test("the preferences are the ones a person has, each with a default", () => {
   const preferences = schemas.Preferences;
-  // Every preference the server answers with a default for, the ones it sets itself, and the ones
-  // an older server leaves out (a client reads those as absent).
+  // Every preference the server answers with a default for, and the ones it sets itself.
   expect(Object.keys(preferences?.properties ?? {}).sort()).toEqual(
     [
       ...Object.keys(DEFAULT_USER_PREFERENCES),
       "starterTourChannelId",
       "noticesDue",
-      "readAloudVoice",
     ].sort(),
   );
   expect([...(preferences?.required ?? [])].sort()).toEqual(
@@ -50,7 +48,7 @@ test("the preferences are the ones a person has, each with a default", () => {
   // A change names any of them but the one the server sets.
   expect(
     Object.keys(schemas.UpdatePreferencesRequest?.properties ?? {}).sort(),
-  ).toEqual([...Object.keys(DEFAULT_USER_PREFERENCES), "readAloudVoice"].sort());
+  ).toEqual(Object.keys(DEFAULT_USER_PREFERENCES).sort());
 });
 
 test("narration is on or off once chosen, and null until then", () => {

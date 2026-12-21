@@ -22,7 +22,7 @@ export type UpdatePreferencesRequest = {
   skin?: SkinId;
   proactive?: OnOff;
   /**
-   * Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.
+   * Which voice reads a Bot's reply aloud for them, on every device they sign in from. off means no read-aloud button, and null the installation's default voice. Any other value names a voice for the installation's readAloud mode: with server, a voice id from listSpeechVoices, and the server refuses any other id with 400; with device, the id of a voice on the person's own device (at most 128 characters), which the server can't check and so accepts as it is, and which a client never sends to createSpeech.
    * @maxLength 128
    * @nullable
    */

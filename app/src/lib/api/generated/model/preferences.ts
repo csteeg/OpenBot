@@ -30,11 +30,11 @@ export interface Preferences {
   /** Whether their Bots check in on their behalf at all. off stops every Bot's check-ins, whatever each Bot's own setting says. */
   proactive: OnOff;
   /**
-   * Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.
+   * Which voice reads a Bot's reply aloud for them, on every device they sign in from. off means no read-aloud button, and null the installation's default voice, which is what a person has until they choose. Any other value names a voice for the installation's readAloud mode: with server, a voice id from listSpeechVoices; with device, the id of a voice on the person's own device (at most 128 characters), which a client never sends to createSpeech. A client keeps null where a server answers without this.
    * @maxLength 128
    * @nullable
    */
-  readAloudVoice?: string | null;
+  readAloudVoice: string | null;
   /** How the model picker offers models for them, on every device they sign in from. Null until they choose, when it offers Simplified. A client keeps the choice in the browser alone where a server answers without this. */
   modelPicker: ModelPicker | null;
   /** The conversation the starter tour is offered in, set by the server when the person starts their first one. Absent until then. */

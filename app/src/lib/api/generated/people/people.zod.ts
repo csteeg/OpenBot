@@ -1257,9 +1257,9 @@ export const GetPreferencesResponse = zod
     readAloudVoice: zod
       .string()
       .max(getPreferencesResponseReadAloudVoiceMax)
-      .nullish()
+      .nullable()
       .describe(
-        "Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.",
+        "Which voice reads a Bot's reply aloud for them, on every device they sign in from. off means no read-aloud button, and null the installation's default voice, which is what a person has until they choose. Any other value names a voice for the installation's readAloud mode: with server, a voice id from listSpeechVoices; with device, the id of a voice on the person's own device (at most 128 characters), which a client never sends to createSpeech. A client keeps null where a server answers without this.",
       ),
     modelPicker: zod
       .union([
@@ -1384,7 +1384,7 @@ export const UpdatePreferencesBody = zod
       .max(updatePreferencesBodyReadAloudVoiceMax)
       .nullish()
       .describe(
-        "Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.",
+        "Which voice reads a Bot's reply aloud for them, on every device they sign in from. off means no read-aloud button, and null the installation's default voice. Any other value names a voice for the installation's readAloud mode: with server, a voice id from listSpeechVoices, and the server refuses any other id with 400; with device, the id of a voice on the person's own device (at most 128 characters), which the server can't check and so accepts as it is, and which a client never sends to createSpeech.",
       ),
     modelPicker: zod
       .object({
@@ -1483,9 +1483,9 @@ export const UpdatePreferencesResponse = zod
     readAloudVoice: zod
       .string()
       .max(updatePreferencesResponseReadAloudVoiceMax)
-      .nullish()
+      .nullable()
       .describe(
-        "Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.",
+        "Which voice reads a Bot's reply aloud for them, on every device they sign in from. off means no read-aloud button, and null the installation's default voice, which is what a person has until they choose. Any other value names a voice for the installation's readAloud mode: with server, a voice id from listSpeechVoices; with device, the id of a voice on the person's own device (at most 128 characters), which a client never sends to createSpeech. A client keeps null where a server answers without this.",
       ),
     modelPicker: zod
       .union([
