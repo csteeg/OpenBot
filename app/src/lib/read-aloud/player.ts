@@ -32,7 +32,7 @@ export type ReadAloudDeps = {
     signal: AbortSignal,
   ) => Promise<Blob>;
   synth?: SpeechSynthesis;
-  /** The interface language, a BCP 47 tag. */
+  /** The browser's language, a BCP 47 tag. */
   language: () => string;
   audio?: () => HTMLAudioElement;
 };
@@ -100,6 +100,11 @@ export function createReadAloudPlayer(deps: ReadAloudDeps) {
   let controller: AbortController | null = null;
   let silence: (() => void) | null = null;
   let lastAbortAt = Number.NEGATIVE_INFINITY;
+  /**
+   * The utterances of the device run that is speaking. Chrome holds no reference to a queued
+   * utterance: one nothing else holds can be collected, and then its `end` never comes.
+   */
+  let utterances: SpeechSynthesisUtterance[] = [];
 
   function set(next: ReadAloudState) {
     state = next;
@@ -143,7 +148,7 @@ export function createReadAloudPlayer(deps: ReadAloudDeps) {
         audio.removeEventListener("error", failed);
         silence = null;
         URL.revokeObjectURL(url);
-        reject(new Error("Couldn't play the audio."));
+        reject(new Error("Couldn't play the audio. Try again."));
       };
       silence = () => {
         audio.pause();
@@ -190,20 +195,24 @@ export function createReadAloudPlayer(deps: ReadAloudDeps) {
       return;
     }
     set({ playing: state.playing, loading: false, error: null });
-    chunks.forEach((chunk, index) => {
+    utterances = chunks.map((chunk, index) => {
       const utterance = new SpeechSynthesisUtterance(chunk);
       utterance.voice = voice;
       utterance.lang = voice.lang;
       utterance.onend = () => {
-        if (id === run && index === chunks.length - 1) set(IDLE);
+        if (id !== run || index !== chunks.length - 1) return;
+        utterances = [];
+        set(IDLE);
       };
       utterance.onerror = () => {
-        if (id === run) {
-          set({ ...IDLE, error: "Couldn't read this aloud." });
-        }
+        if (id !== run) return;
+        // The chunks after it would still speak, with no Stop to press.
+        stop();
+        set({ ...IDLE, error: "Couldn't read this aloud." });
       };
-      synth.speak(utterance);
+      return utterance;
     });
+    for (const utterance of utterances) synth.speak(utterance);
   }
 
   function stop() {
@@ -216,6 +225,7 @@ export function createReadAloudPlayer(deps: ReadAloudDeps) {
     silence?.();
     silence = null;
     deps.synth?.cancel();
+    utterances = [];
     if (state !== IDLE && (state.playing || state.loading || state.error)) {
       set(IDLE);
     }

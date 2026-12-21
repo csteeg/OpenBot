@@ -13,11 +13,13 @@ export type ReadAloudVoices = {
   defaultVoice: string | null;
 };
 
-function interfaceLanguage(): string {
+/** The browser's language, a BCP 47 tag: the one a device voice is picked in. */
+export function browserLanguage(): string {
   return typeof navigator === "undefined" ? "en" : navigator.language || "en";
 }
 
-function synthesizer(): SpeechSynthesis | undefined {
+/** The browser's speech synthesizer, where it has one. */
+export function synthesizer(): SpeechSynthesis | undefined {
   return typeof speechSynthesis === "undefined" ? undefined : speechSynthesis;
 }
 
@@ -73,7 +75,7 @@ export function useReadAloudVoices(): ReadAloudVoices | null {
   }
   if (mode === "device") {
     const synth = synthesizer();
-    return synth ? deviceVoices(synth, interfaceLanguage()) : null;
+    return synth ? deviceVoices(synth, browserLanguage()) : null;
   }
   return null;
 }

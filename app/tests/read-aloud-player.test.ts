@@ -325,7 +325,7 @@ test("audio that the browser refuses to play sets the error, aborts what is queu
   expect(player.getSnapshot()).toEqual({
     playing: null,
     loading: false,
-    error: "Couldn't play the audio.",
+    error: "Couldn't play the audio. Try again.",
   });
   // The next chunk was already asked for while the first played; it is given up.
   expect(fake.asked).toHaveLength(2);
@@ -419,6 +419,8 @@ class FakeSynth extends EventTarget {
   }[] = [];
   cancelled = 0;
   speaking = false;
+  /** The utterances still to speak, the one speaking first. */
+  queue: FakeUtterance[] = [];
   constructor(
     private voices: Partial<SpeechSynthesisVoice>[],
     _unused = false,
@@ -434,15 +436,30 @@ class FakeSynth extends EventTarget {
   }
   speak(utterance: FakeUtterance) {
     this.speaking = true;
+    this.queue.push(utterance);
     this.spoken.push({
       text: utterance.text,
       voice: utterance.voice,
       utterance,
     });
   }
+  /** The utterance speaking now ends, and the next one starts. */
+  finish() {
+    this.queue.shift()?.onend?.();
+    this.speaking = this.queue.length > 0;
+  }
+  /** The utterance speaking now fails, as a browser's does when its voice breaks; the rest still speak. */
+  fail() {
+    this.queue.shift()?.onerror?.();
+    this.speaking = this.queue.length > 0;
+  }
+  /** As a browser does: every utterance still queued gets an error, then nothing speaks. */
   cancel() {
     this.cancelled++;
+    const dropped = this.queue;
+    this.queue = [];
     this.speaking = false;
+    for (const utterance of dropped) utterance.onerror?.();
   }
 }
 
@@ -525,12 +542,68 @@ test("device mode queues the chunks with that voice, and stop cancels the synthe
   expect(synth.spoken).toHaveLength(1);
   expect(synth.spoken[0]?.voice).toBe(belgian);
   expect(player.getSnapshot().playing).toBe("a");
-  synth.spoken[0]?.utterance.onend?.();
+  synth.finish();
   expect(player.getSnapshot().playing).toBeNull();
 
   player.play("b", "Nog een tekst.");
   player.stop();
   expect(synth.cancelled).toBeGreaterThan(0);
+  expect(player.getSnapshot().playing).toBeNull();
+});
+
+function devicePlayer(synth: unknown) {
+  Reflect.set(globalThis, "SpeechSynthesisUtterance", FakeUtterance);
+  return createReadAloudPlayer({
+    mode: "device",
+    voice: () => null,
+    speak: async () => {
+      throw new Error("must not call the server");
+    },
+    synth: synth as SpeechSynthesis,
+    language: () => "nl-NL",
+  });
+}
+
+test("a device voice that fails stops the chunks after it, so nothing speaks on without a Stop", () => {
+  const synth = new FakeSynth([voice("nl-NL", true)]);
+  const player = devicePlayer(synth);
+
+  player.play("a", LONG_ANSWER);
+  expect(synth.queue.length).toBeGreaterThan(1);
+  synth.fail();
+
+  expect(synth.speaking).toBe(false);
+  expect(synth.queue).toHaveLength(0);
+  expect(player.getSnapshot()).toEqual({
+    playing: null,
+    loading: false,
+    error: "Couldn't read this aloud.",
+  });
+});
+
+test("device mode keeps its utterances until they end, which Chrome does not", async () => {
+  // Chrome's speechSynthesis holds no reference to a queued utterance: one nothing else holds is
+  // collected, and its end never comes. This synthesizer holds them as weakly.
+  const held: WeakRef<FakeUtterance>[] = [];
+  const synth = {
+    getVoices: () => [voice("nl-NL", true)],
+    speak: (utterance: FakeUtterance) => {
+      held.push(new WeakRef(utterance));
+    },
+    cancel: () => {},
+  };
+  const player = devicePlayer(synth);
+
+  player.play("a", LONG_ANSWER);
+  await tick();
+  Bun.gc(true);
+  await tick();
+  Bun.gc(true);
+
+  expect(held.length).toBeGreaterThan(1);
+  for (const ref of held) expect(ref.deref()).toBeDefined();
+  // The last one ending finishes the answer.
+  held.at(-1)?.deref()?.onend?.();
   expect(player.getSnapshot().playing).toBeNull();
 });
 

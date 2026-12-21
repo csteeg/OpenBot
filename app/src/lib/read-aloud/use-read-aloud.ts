@@ -9,14 +9,31 @@ import { idempotencyKey, organizationId } from "@/lib/api/request";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { useUserPreferences } from "@/lib/settings/message-list";
 import { createReadAloudPlayer, deviceVoice } from "./player";
-import { useReadAloudVoices } from "./voices";
+import { browserLanguage, synthesizer, useReadAloudVoices } from "./voices";
 
 type Settings = { mode: "server" | "device"; voice: string | null };
 
 let settings: Settings = { mode: "server", voice: null };
 
-const language = () =>
-  typeof navigator === "undefined" ? "en" : navigator.language || "en";
+/** The most replies whose answer {@link hasSomethingToSay} keeps. */
+const REMEMBERED = 100;
+const remembered = new Map<string, boolean>();
+
+/**
+ * Whether a reply has anything to read aloud. Every button asks on every render, and every change of
+ * the player renders every button, so the answer is kept per reply rather than worked out again.
+ */
+function hasSomethingToSay(markdown: string): boolean {
+  let answer = remembered.get(markdown);
+  if (answer === undefined) {
+    answer = readAloudText(markdown) !== "";
+    if (remembered.size >= REMEMBERED) {
+      remembered.delete(remembered.keys().next().value as string);
+    }
+    remembered.set(markdown, answer);
+  }
+  return answer;
+}
 
 /**
  * The one player of the page. The mode and the voice are read when a press plays, from what the hook
@@ -35,9 +52,9 @@ const player = createReadAloudPlayer({
       { signal, fallback: "Couldn't read this aloud. Try again." },
     ),
   get synth() {
-    return typeof speechSynthesis === "undefined" ? undefined : speechSynthesis;
+    return synthesizer();
   },
-  language,
+  language: browserLanguage,
   audio: () => new Audio(),
 });
 
@@ -64,11 +81,12 @@ export function useReadAloud() {
   return {
     available(markdown: string): boolean {
       if (off) return false;
-      if (readAloudText(markdown) === "") return false;
+      if (!hasSomethingToSay(markdown)) return false;
       if (mode === "device") {
+        const synth = synthesizer();
         return (
-          typeof speechSynthesis !== "undefined" &&
-          deviceVoice(speechSynthesis, language(), voice) !== null
+          synth !== undefined &&
+          deviceVoice(synth, browserLanguage(), voice) !== null
         );
       }
       return true;
