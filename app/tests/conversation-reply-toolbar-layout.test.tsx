@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Browser, BrowserType, Page } from "playwright-core";
 import { compile } from "tailwindcss";
+import { browserBuild } from "./browser-bundle";
 import { BROWSER_TEARDOWN_MS } from "./browser-teardown";
 import { marksPlugin } from "./marks-plugin";
 import { test } from "./renderer-crash";
-import { browserBuild } from "./browser-bundle";
 
 /**
  * A conversation's finished reply carries the Bot chat page's own toolbar, drawn as it is there.
@@ -149,6 +149,12 @@ async function open(
     const font = join(inter, path.split("/").pop() ?? "");
     if (path.startsWith("/files/") && existsSync(font))
       return route.fulfill({ path: font });
+    // The installation offers read aloud, so Read aloud is drawn beside Copy.
+    if (path.endsWith("/deployment"))
+      return route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ readAloud: "server" }),
+      });
     if (path.startsWith("/api/")) return route.fulfill({ status: 404 });
     return route.fulfill({
       contentType: "text/html",
@@ -157,6 +163,7 @@ async function open(
   });
   await page.goto(`${ORIGIN}/?view=${view}`);
   await page.getByTestId("copilot-copy-button").first().waitFor();
+  await page.getByRole("button", { name: "Read aloud" }).first().waitFor();
   await page.addStyleTag({ content: copilotkit });
   await style(page);
   await page.evaluate(() => document.fonts.ready);
@@ -212,7 +219,29 @@ function measured(page: Page) {
     const button = copy.getBoundingClientRect();
     const glyph = icon.getBoundingClientRect();
     const style = getComputedStyle(copy);
+    // Read aloud, in the same toolbar as the reply's Copy.
+    const read = [
+      ...document.querySelectorAll<HTMLElement>("[data-testid=read-aloud]"),
+    ].find(
+      (button) => !button.closest('[data-slot="own-message-copy"]'),
+    ) as HTMLElement;
+    const readBox = read.getBoundingClientRect();
+    const readIcon = (
+      read.querySelector("svg") as SVGElement
+    ).getBoundingClientRect();
+    const readStyle = getComputedStyle(read);
     return {
+      read: {
+        button: [Math.round(readBox.width), Math.round(readBox.height)],
+        icon: [Math.round(readIcon.width), Math.round(readIcon.height)],
+        colour: readStyle.color,
+        background: readStyle.backgroundColor,
+        radius: readStyle.borderRadius,
+        // The same row as Copy, a button's width and a gap to its right.
+        sameRow: Math.abs(readBox.top - button.top) <= 0.5,
+        gap: Math.round(readBox.left - button.right),
+        inside: readBox.left >= -0.5 && readBox.right <= innerWidth + 0.5,
+      },
       below: last ? Math.round(button.top - last.bottom) : null,
       // The icon's left edge against the words' left edge.
       indent: last ? Math.round(glyph.left - last.left) : null,
@@ -266,6 +295,26 @@ describe.skipIf(!asked)("a conversation's finished reply", () => {
             expect(
               Math.abs((ours.indent ?? -99) - (theirs.indent ?? 99)),
             ).toBeLessThanOrEqual(1);
+            // Read aloud beside Copy, drawn as Copy is, in both places.
+            for (const drawn of [ours, theirs]) {
+              expect(drawn.read.inside).toBe(true);
+              expect(drawn.read.sameRow).toBe(true);
+              expect(drawn.read.gap).toBeGreaterThanOrEqual(0);
+              expect(drawn.read.gap).toBeLessThanOrEqual(8);
+              expect({
+                button: drawn.read.button,
+                icon: drawn.read.icon,
+                colour: drawn.read.colour,
+                background: drawn.read.background,
+                radius: drawn.read.radius,
+              }).toEqual({
+                button: drawn.button,
+                icon: drawn.icon,
+                colour: drawn.colour,
+                background: drawn.background,
+                radius: drawn.radius,
+              });
+            }
             // Drawn as the Bot chat page draws it.
             expect({
               button: ours.button,
