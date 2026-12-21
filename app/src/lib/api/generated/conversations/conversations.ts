@@ -71,6 +71,7 @@ import type {
   CreateConversationJoinTokenRequest,
   CreateConversationRequest,
   CreateConversationThreadHeaders,
+  CreateSpeechHeaders,
   CreateTranscriptionHeaders,
   CreatedConversation,
   DecideConversationApprovalHeaders,
@@ -123,6 +124,8 @@ import type {
   SharePrivateAnswerRequest,
   SharedConversationRefusedResponse,
   SignalConversationBusyHeaders,
+  SpeechRequest,
+  SpeechVoices,
   StopConversationRunHeaders,
   StopConversationTurnHeaders,
   TooManyRequestsResponse,
@@ -6731,6 +6734,402 @@ export const useCreateTranscription = <
     queryClient,
   );
 };
+export const getCreateSpeechUrl = (organizationId: string) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/speech`;
+};
+
+/**
+ * Turn a Bot's reply into spoken audio, for reading it aloud. Plain text only; markup is removed before synthesis. Neither the text nor the audio is kept. One request at a time for each person.
+ * @summary Turn text into speech
+ */
+export const createSpeech = async (
+  organizationId: string,
+  speechRequest: SpeechRequest,
+  headers: CreateSpeechHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<Blob> => {
+  return apiRequest<Blob>(getCreateSpeechUrl(organizationId), {
+    ...options,
+    method: "POST",
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
+    body: JSON.stringify(speechRequest),
+  });
+};
+
+export const getCreateSpeechMutationKey = () => ["createSpeech"] as const;
+
+export const getCreateSpeechMutationOptions = <
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | PayloadTooLargeResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ServiceUnavailableResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createSpeech>>,
+    TError,
+    CreateSpeechMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiRequest>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createSpeech>>,
+  TError,
+  CreateSpeechMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateSpeechMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createSpeech>>,
+    CreateSpeechMutationVariables
+  > = (props) => {
+    const { organizationId, data, headers } = props ?? {};
+
+    return createSpeech(organizationId, data, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateSpeechMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createSpeech>>
+>;
+export type CreateSpeechMutationBody = SpeechRequest;
+export type CreateSpeechMutationError =
+  | InvalidRequestResponse
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | OrganizationNotFoundResponse
+  | PayloadTooLargeResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | ServiceUnavailableResponse
+  | UnexpectedErrorResponse;
+export type CreateSpeechMutationVariables = {
+  organizationId: string;
+  data: SpeechRequest;
+  headers: CreateSpeechHeaders;
+};
+
+/**
+ * Turn a Bot's reply into spoken audio, for reading it aloud. Plain text only; markup is removed before synthesis. Neither the text nor the audio is kept. One request at a time for each person.
+ * @summary Turn text into speech
+ */
+export const useCreateSpeech = <
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | PayloadTooLargeResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ServiceUnavailableResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createSpeech>>,
+      TError,
+      CreateSpeechMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createSpeech>>,
+  TError,
+  CreateSpeechMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateSpeechMutationOptions(options), queryClient);
+};
+export const getListSpeechVoicesUrl = (organizationId: string) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/speech/voices`;
+};
+
+/**
+ * The voices createSpeech can speak with, and the one it uses when a request names none.
+ * @summary List the voices that can read aloud
+ */
+export const listSpeechVoices = async (
+  organizationId: string,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<SpeechVoices> => {
+  return apiRequest<SpeechVoices>(getListSpeechVoicesUrl(organizationId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListSpeechVoicesQueryKey = (organizationId: string) => {
+  const queryKey = [
+    `/api/v2/organizations/${organizationId}/speech/voices`,
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listSpeechVoices>>,
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ServiceUnavailableResponse
+    | UnexpectedErrorResponse
+  >;
+};
+
+export const getListSpeechVoicesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSpeechVoices>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ServiceUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSpeechVoices>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListSpeechVoicesQueryKey(organizationId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listSpeechVoices>>
+  > = ({ signal }) =>
+    listSpeechVoices(organizationId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: organizationId !== null && organizationId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSpeechVoices>>,
+    TError,
+    TData
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listSpeechVoices>>,
+      TError
+    >;
+  };
+};
+
+export type ListSpeechVoicesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSpeechVoices>>
+>;
+export type ListSpeechVoicesQueryError =
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | OrganizationNotFoundResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | ServiceUnavailableResponse
+  | UnexpectedErrorResponse;
+
+/**
+ * The voices createSpeech can speak with, and the one it uses when a request names none.
+ * @summary List the voices that can read aloud
+ */
+export function useListSpeechVoices<
+  TData = Awaited<ReturnType<typeof listSpeechVoices>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ServiceUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSpeechVoices>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSpeechVoices>>,
+          TError,
+          Awaited<ReturnType<typeof listSpeechVoices>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listSpeechVoices>>,
+    TError
+  >;
+};
+/**
+ * The voices createSpeech can speak with, and the one it uses when a request names none.
+ * @summary List the voices that can read aloud
+ */
+export function useListSpeechVoices<
+  TData = Awaited<ReturnType<typeof listSpeechVoices>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ServiceUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSpeechVoices>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSpeechVoices>>,
+          TError,
+          Awaited<ReturnType<typeof listSpeechVoices>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listSpeechVoices>>,
+    TError
+  >;
+};
+/**
+ * The voices createSpeech can speak with, and the one it uses when a request names none.
+ * @summary List the voices that can read aloud
+ */
+export function useListSpeechVoices<
+  TData = Awaited<ReturnType<typeof listSpeechVoices>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ServiceUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSpeechVoices>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listSpeechVoices>>,
+    TError
+  >;
+};
+/**
+ * The voices createSpeech can speak with, and the one it uses when a request names none.
+ * @summary List the voices that can read aloud
+ */
+export function useListSpeechVoices<
+  TData = Awaited<ReturnType<typeof listSpeechVoices>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ServiceUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSpeechVoices>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listSpeechVoices>>,
+    TError
+  >;
+} {
+  const queryOptions = getListSpeechVoicesQueryOptions(organizationId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listSpeechVoices>>,
+      TError
+    >;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getGetConversationRunUrl = (
   organizationId: string,
   conversationId: string,

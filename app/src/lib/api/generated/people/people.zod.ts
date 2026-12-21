@@ -1194,6 +1194,8 @@ export const getPreferencesResponseNoticesDueItemRegExp = new RegExp(
 );
 export const getPreferencesResponseNoticesDueMax = 64;
 
+export const getPreferencesResponseReadAloudVoiceMax = 128;
+
 export const GetPreferencesResponse = zod
   .object({
     messageListEmphasis: zod
@@ -1251,6 +1253,13 @@ export const GetPreferencesResponse = zod
       .enum(["on", "off"])
       .describe(
         "Whether their Bots check in on their behalf at all. off stops every Bot's check-ins, whatever each Bot's own setting says.",
+      ),
+    readAloudVoice: zod
+      .string()
+      .max(getPreferencesResponseReadAloudVoiceMax)
+      .nullish()
+      .describe(
+        "Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.",
       ),
     modelPicker: zod
       .union([
@@ -1335,6 +1344,8 @@ export const updatePreferencesBodyDismissedNoticesItemRegExp = new RegExp(
 );
 export const updatePreferencesBodyDismissedNoticesMax = 64;
 
+export const updatePreferencesBodyReadAloudVoiceMax = 128;
+
 export const UpdatePreferencesBody = zod
   .object({
     messageListEmphasis: zod
@@ -1368,6 +1379,13 @@ export const UpdatePreferencesBody = zod
         "How OpenBot looks. openbot is OpenBot as it is without a skin.",
       ),
     proactive: zod.enum(["on", "off"]).optional(),
+    readAloudVoice: zod
+      .string()
+      .max(updatePreferencesBodyReadAloudVoiceMax)
+      .nullish()
+      .describe(
+        "Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.",
+      ),
     modelPicker: zod
       .object({
         mode: zod
@@ -1401,6 +1419,8 @@ export const updatePreferencesResponseNoticesDueItemRegExp = new RegExp(
   "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 );
 export const updatePreferencesResponseNoticesDueMax = 64;
+
+export const updatePreferencesResponseReadAloudVoiceMax = 128;
 
 export const UpdatePreferencesResponse = zod
   .object({
@@ -1459,6 +1479,13 @@ export const UpdatePreferencesResponse = zod
       .enum(["on", "off"])
       .describe(
         "Whether their Bots check in on their behalf at all. off stops every Bot's check-ins, whatever each Bot's own setting says.",
+      ),
+    readAloudVoice: zod
+      .string()
+      .max(updatePreferencesResponseReadAloudVoiceMax)
+      .nullish()
+      .describe(
+        "Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.",
       ),
     modelPicker: zod
       .union([

@@ -1950,6 +1950,13 @@ components:
         voice:
           type: boolean
           description: Whether a person can talk to a Bot.
+        readAloud:
+          type: string
+          x-extensible-enum: [server, device]
+          description: >-
+            How a Bot's reply can be read aloud: server, the server turns it
+            into speech (createSpeech); device, only with a voice that runs on
+            the person's device. Absent or unknown, not at all.
         bugReports:
           type: boolean
           description: >-
@@ -4055,6 +4062,7 @@ components:
         selfHostBanner: false
         transcription: true
         voice: false
+        readAloud: server
         bugReports: true
         durableHistory: true
         authProviders: [google, microsoft]

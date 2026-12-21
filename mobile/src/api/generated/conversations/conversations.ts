@@ -51,6 +51,8 @@ import type {
   SendMidTurnMessageRequest,
   SentConversationMessage,
   SharePrivateAnswerRequest,
+  SpeechRequest,
+  SpeechVoices,
   Transcription,
   TranscriptionUpload,
   UpdateConversationRequest,
@@ -1140,6 +1142,43 @@ export const createTranscription = async (
     ...options,
     method: "POST",
     body: formData,
+  });
+};
+
+export const getCreateSpeechUrl = (organizationId: string) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/speech`;
+};
+
+/**
+ * Turn a Bot's reply into spoken audio, for reading it aloud. Plain text only; markup is removed before synthesis. Neither the text nor the audio is kept. One request at a time for each person.
+ * @summary Turn text into speech
+ */
+export const createSpeech = async (
+  organizationId: string,
+  speechRequest: SpeechRequest,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<Blob> => {
+  return apiRequest<Blob>(getCreateSpeechUrl(organizationId), {
+    ...options,
+    ...jsonRequestOptions("POST", speechRequest, options?.headers),
+  });
+};
+
+export const getListSpeechVoicesUrl = (organizationId: string) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/speech/voices`;
+};
+
+/**
+ * The voices createSpeech can speak with, and the one it uses when a request names none.
+ * @summary List the voices that can read aloud
+ */
+export const listSpeechVoices = async (
+  organizationId: string,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<SpeechVoices> => {
+  return apiRequest<SpeechVoices>(getListSpeechVoicesUrl(organizationId), {
+    ...options,
+    method: "GET",
   });
 };
 

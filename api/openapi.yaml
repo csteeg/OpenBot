@@ -6249,6 +6249,110 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
         default:
           $ref: '#/components/responses/UnexpectedError'
+  /api/v2/organizations/{organizationId}/speech:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    post:
+      tags:
+        - Conversations
+      operationId: createSpeech
+      summary: Turn text into speech
+      description: Turn a Bot's reply into spoken audio, for reading it aloud. Plain text only; markup is removed before synthesis. Neither the text nor the audio is kept. One request at a time for each person.
+      security:
+        - webSession: []
+        - appOAuth:
+            - conversations:write
+        - apiKey: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpeechRequest'
+            examples:
+              example:
+                $ref: '#/components/examples/SpeechExample'
+      responses:
+        '200':
+          description: The text, spoken, as MP3 audio.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/OrganizationNotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /api/v2/organizations/{organizationId}/speech/voices:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags:
+        - Conversations
+      operationId: listSpeechVoices
+      summary: List the voices that can read aloud
+      description: The voices createSpeech can speak with, and the one it uses when a request names none.
+      x-openbot-singleton: true
+      security:
+        - webSession: []
+        - appOAuth:
+            - conversations:write
+        - apiKey: []
+      responses:
+        '200':
+          description: The voices on offer.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeechVoices'
+              examples:
+                example:
+                  $ref: '#/components/examples/SpeechVoicesExample'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/OrganizationNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
   /api/v2/organizations/{organizationId}/credentials:
     parameters:
       - $ref: '#/components/parameters/OrganizationId'
@@ -42506,6 +42610,12 @@ components:
         proactive:
           $ref: '#/components/schemas/OnOff'
           description: Whether their Bots check in on their behalf at all. off stops every Bot's check-ins, whatever each Bot's own setting says.
+        readAloudVoice:
+          type:
+            - string
+            - 'null'
+          maxLength: 128
+          description: Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.
         modelPicker:
           description: How the model picker offers models for them, on every device they sign in from. Null until they choose, when it offers Simplified. A client keeps the choice in the browser alone where a server answers without this.
           oneOf:
@@ -42538,6 +42648,12 @@ components:
           $ref: '#/components/schemas/SkinId'
         proactive:
           $ref: '#/components/schemas/OnOff'
+        readAloudVoice:
+          type:
+            - string
+            - 'null'
+          maxLength: 128
+          description: Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.
         modelPicker:
           $ref: '#/components/schemas/UpdateModelPicker'
     ApiKey:
@@ -43012,6 +43128,12 @@ components:
         voice:
           type: boolean
           description: Whether a person can talk to a Bot.
+        readAloud:
+          type: string
+          x-extensible-enum:
+            - server
+            - device
+          description: 'How a Bot''s reply can be read aloud: server, the server turns it into speech (createSpeech); device, only with a voice that runs on the person''s device. Absent or unknown, not at all.'
         bugReports:
           type: boolean
           description: 'Whether a person can report a bug from an app (createBugReport). A report goes to OpenBot by CopilotKit, the people who make OpenBot, and nowhere else. False where whoever runs this OpenBot has switched bug reporting off: an app then offers no way to report a bug, and createBugReport answers 404 with BUG_REPORTS_OFF. Absent from a server older than it, where a person can report a bug.'
@@ -47731,6 +47853,48 @@ components:
         text:
           type: string
           description: What was said.
+    SpeechRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: The plain text to speak.
+        voice:
+          type: string
+          maxLength: 128
+          description: The id of the voice to speak with, from listSpeechVoices. Left out, the installation's default voice speaks. An unknown id is refused with 400.
+    SpeechVoices:
+      type: object
+      required:
+        - voices
+        - defaultVoice
+      properties:
+        voices:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - name
+              - language
+            properties:
+              id:
+                type: string
+                description: What to send as voice.
+              name:
+                type: string
+                description: What to show a person.
+              language:
+                type: string
+                description: The language the voice speaks, as a BCP 47 tag.
+        defaultVoice:
+          type: string
+          description: The id of the voice used when a request names none.
     AiConnectionProviderAnswer:
       type: string
       x-extensible-enum:
@@ -83342,6 +83506,7 @@ components:
         narration: null
         skin: openbot
         proactive: 'on'
+        readAloudVoice: null
         modelPicker: null
     ApiKeyPageLast:
       summary: Every key the person made, on one page.
@@ -83459,6 +83624,7 @@ components:
         selfHostBanner: false
         transcription: true
         voice: false
+        readAloud: server
         bugReports: true
         durableHistory: true
         authProviders:
@@ -84420,6 +84586,22 @@ components:
       summary: What was said.
       value:
         text: Remind me to send the forecast on Friday.
+    SpeechExample:
+      summary: A short reply to read aloud.
+      value:
+        text: Your forecast is ready. Revenue is up four percent on last month.
+        voice: en-US-AvaMultilingualNeural
+    SpeechVoicesExample:
+      summary: Two voices, one the default.
+      value:
+        voices:
+          - id: en-US-AvaMultilingualNeural
+            name: Ava
+            language: en-US
+          - id: nl-NL-FennaNeural
+            name: Fenna
+            language: nl-NL
+        defaultVoice: en-US-AvaMultilingualNeural
     ModelCatalogueConnectionsExample:
       summary: A ChatGPT plan as the default and a Claude plan beside it.
       value:

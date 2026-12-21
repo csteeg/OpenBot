@@ -3235,6 +3235,113 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
         default:
           $ref: './common.yaml#/components/responses/UnexpectedError'
+  /api/v2/organizations/{organizationId}/speech:
+    parameters:
+      - $ref: './common.yaml#/components/parameters/OrganizationId'
+    post:
+      tags:
+        - Conversations
+      operationId: createSpeech
+      summary: Turn text into speech
+      description: Turn a Bot's reply into spoken audio, for reading it aloud.
+        Plain text only; markup is removed before synthesis. Neither the text
+        nor the audio is kept. One request at a time for each person.
+      security:
+        - webSession: []
+        - appOAuth:
+            - conversations:write
+        - apiKey: []
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpeechRequest'
+            examples:
+              example:
+                $ref: '#/components/examples/SpeechExample'
+      responses:
+        '200':
+          description: The text, spoken, as MP3 audio.
+          headers:
+            Cache-Control:
+              $ref: './common.yaml#/components/headers/PrivateNoStore'
+            X-Request-Id:
+              $ref: './common.yaml#/components/headers/RequestId'
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: './common.yaml#/components/responses/InvalidRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/OrganizationNotFound'
+        '413':
+          $ref: './common.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './common.yaml#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: './common.yaml#/components/responses/UnexpectedError'
+  /api/v2/organizations/{organizationId}/speech/voices:
+    parameters:
+      - $ref: './common.yaml#/components/parameters/OrganizationId'
+    get:
+      tags:
+        - Conversations
+      operationId: listSpeechVoices
+      summary: List the voices that can read aloud
+      description: The voices createSpeech can speak with, and the one it uses
+        when a request names none.
+      x-openbot-singleton: true
+      security:
+        - webSession: []
+        - appOAuth:
+            - conversations:write
+        - apiKey: []
+      responses:
+        '200':
+          description: The voices on offer.
+          headers:
+            Cache-Control:
+              $ref: './common.yaml#/components/headers/PrivateNoStore'
+            X-Request-Id:
+              $ref: './common.yaml#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeechVoices'
+              examples:
+                example:
+                  $ref: '#/components/examples/SpeechVoicesExample'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/OrganizationNotFound'
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './common.yaml#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: './common.yaml#/components/responses/UnexpectedError'
   /api/v2/organizations/{organizationId}/product-events:
     parameters:
       - $ref: './common.yaml#/components/parameters/OrganizationId'
@@ -6167,6 +6274,51 @@ components:
         text:
           type: string
           description: What was said.
+    SpeechRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: The plain text to speak.
+        voice:
+          type: string
+          maxLength: 128
+          description: >-
+            The id of the voice to speak with, from listSpeechVoices. Left
+            out, the installation's default voice speaks. An unknown id is
+            refused with 400.
+    SpeechVoices:
+      type: object
+      required:
+        - voices
+        - defaultVoice
+      properties:
+        voices:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - name
+              - language
+            properties:
+              id:
+                type: string
+                description: What to send as voice.
+              name:
+                type: string
+                description: What to show a person.
+              language:
+                type: string
+                description: The language the voice speaks, as a BCP 47 tag.
+        defaultVoice:
+          type: string
+          description: The id of the voice used when a request names none.
     TranscriptionUpload:
       type: object
       required:
@@ -7498,6 +7650,12 @@ components:
     TranscriptionExample:
       summary: "What was said."
       value: {"text": "Remind me to send the forecast on Friday."}
+    SpeechExample:
+      summary: "A short reply to read aloud."
+      value: {"text": "Your forecast is ready. Revenue is up four percent on last month.", "voice": "en-US-AvaMultilingualNeural"}
+    SpeechVoicesExample:
+      summary: "Two voices, one the default."
+      value: {"voices": [{"id": "en-US-AvaMultilingualNeural", "name": "Ava", "language": "en-US"}, {"id": "nl-NL-FennaNeural", "name": "Fenna", "language": "nl-NL"}], "defaultVoice": "en-US-AvaMultilingualNeural"}
     ProductEventViewed:
       summary: "An answer the caller saw in the web app."
       value: {"kind": "result_viewed", "threadId": "6f3d6b1f-6f10-4a53-9d51-5f0d6c0e2f1a", "messageId": "msg_0b1c6f0e", "surface": "web"}

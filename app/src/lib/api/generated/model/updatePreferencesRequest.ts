@@ -21,6 +21,12 @@ export type UpdatePreferencesRequest = {
   narration?: OnOff;
   skin?: SkinId;
   proactive?: OnOff;
+  /**
+   * Which voice reads a Bot's reply aloud for them, on every device they sign in from. Null means the installation's default voice, off means no read-aloud button, and any other value is a voice id from listSpeechVoices.
+   * @maxLength 128
+   * @nullable
+   */
+  readAloudVoice?: string | null;
   modelPicker?: UpdateModelPicker;
 } & (
   | { messageListEmphasis: MessageListEmphasis }
@@ -29,5 +35,6 @@ export type UpdatePreferencesRequest = {
   | { narration: OnOff }
   | { skin: SkinId }
   | { proactive: OnOff }
+  | { readAloudVoice: string | null }
   | { modelPicker: UpdateModelPicker }
 );

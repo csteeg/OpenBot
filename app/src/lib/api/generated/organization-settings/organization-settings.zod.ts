@@ -80,6 +80,12 @@ export const GetDeploymentResponse = zod
       .boolean()
       .describe("Whether a person can dictate a message."),
     voice: zod.boolean().describe("Whether a person can talk to a Bot."),
+    readAloud: zod
+      .string()
+      .optional()
+      .describe(
+        "How a Bot's reply can be read aloud: server, the server turns it into speech (createSpeech); device, only with a voice that runs on the person's device. Absent or unknown, not at all.",
+      ),
     bugReports: zod
       .boolean()
       .optional()

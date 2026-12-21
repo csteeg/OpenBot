@@ -2167,6 +2167,14 @@ components:
           description: >-
             Whether their Bots check in on their behalf at all. off stops
             every Bot's check-ins, whatever each Bot's own setting says.
+        readAloudVoice:
+          type: [string, 'null']
+          maxLength: 128
+          description: >-
+            Which voice reads a Bot's reply aloud for them, on every device
+            they sign in from. Null means the installation's default voice,
+            off means no read-aloud button, and any other value is a voice id
+            from listSpeechVoices.
         modelPicker:
           description: >-
             How the model picker offers models for them, on every device they
@@ -2207,6 +2215,14 @@ components:
           $ref: '#/components/schemas/SkinId'
         proactive:
           $ref: '#/components/schemas/OnOff'
+        readAloudVoice:
+          type: [string, 'null']
+          maxLength: 128
+          description: >-
+            Which voice reads a Bot's reply aloud for them, on every device
+            they sign in from. Null means the installation's default voice,
+            off means no read-aloud button, and any other value is a voice id
+            from listSpeechVoices.
         modelPicker:
           $ref: '#/components/schemas/UpdateModelPicker'
     ApiKey:
@@ -3939,6 +3955,7 @@ components:
         narration: null
         skin: openbot
         proactive: 'on'
+        readAloudVoice: null
         modelPicker: null
     ApiKeyPageLast:
       summary: Every key the person made, on one page.
