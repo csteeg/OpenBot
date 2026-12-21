@@ -29,6 +29,29 @@ describe("readAloudText", () => {
     expect(out.endsWith("Hallo")).toBe(true);
   });
 
+  test("keeps words around comparison signs that are not tags", () => {
+    for (const [input, kept] of [
+      ["if a<b and c>d then go", "b and c"],
+      ["use 1<n and n>0 here", "n and n"],
+      ["a List<T> of items", "List"],
+    ]) {
+      const out = readAloudText(input);
+      expect(out).toContain(kept);
+      expect(out).not.toContain("<");
+      expect(out).not.toContain(">");
+    }
+  });
+
+  test("strips tags with attributes, closing tags and line breaks", () => {
+    const out = readAloudText(
+      '<speak version="1.0" xml:lang="nl-NL">Een<br>twee<br/>drie</speak> Hallo',
+    );
+    expect(out).not.toMatch(/[<>]/);
+    expect(out.endsWith("Hallo")).toBe(true);
+    expect(out).toContain("Een");
+    expect(out).toContain("drie");
+  });
+
   test("a reply of only code is empty", () => {
     expect(readAloudText("```\nalleen code\n```")).toBe("");
     expect(readAloudText("")).toBe("");
@@ -97,5 +120,23 @@ describe("readAloudChunks", () => {
     const chunks = readAloudChunks("Een zin. Nog een zin. En nog een.", 10, 20);
     expect(chunks[0].length).toBeLessThanOrEqual(10);
     for (const c of chunks) expect(c.length).toBeLessThanOrEqual(20);
+  });
+
+  test("never cuts inside a surrogate pair", () => {
+    const cases: [string, number, number][] = [
+      ["😀".repeat(20), 5, 7],
+      ["a😀".repeat(2500), 280, MAX_READ_ALOUD_CHARS],
+    ];
+    for (const [text, first, max] of cases) {
+      const chunks = readAloudChunks(text, first, max);
+      chunks.forEach((c, i) => {
+        expect(c.length).toBeLessThanOrEqual(i === 0 ? first : max);
+        const head = c.charCodeAt(0);
+        expect(head >= 0xdc00 && head <= 0xdfff).toBe(false);
+        const last = c.charCodeAt(c.length - 1);
+        expect(last >= 0xd800 && last <= 0xdbff).toBe(false);
+      });
+      expect(chunks.join("")).toBe(text);
+    }
   });
 });

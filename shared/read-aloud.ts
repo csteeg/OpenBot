@@ -12,6 +12,10 @@ export const MAX_READ_ALOUD_CHARS = 4096;
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const TABLE_SEPARATOR = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+// Only tag-shaped text is a tag: a name, `name=value` attributes, optional `/`.
+// Prose such as `a<b and c>d` or `List<T>` is not.
+const TAG =
+  /<\/?[a-zA-Z][\w:-]*(\s+[\w:-]+\s*=\s*("[^"]*"|'[^']*'|[^\s"'<>]+))*\s*\/?>/g;
 const RULE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
 
 function inlineToText(line: string): string {
@@ -25,7 +29,7 @@ function inlineToText(line: string): string {
       .replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1")
       // HTML and SSML tags, comments included.
       .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<\/?[a-zA-Z][^>]*>/g, " ")
+      .replace(TAG, " ")
       // Emphasis; underscores only at word edges so snake_case stays.
       .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2")
       .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "$1")
@@ -103,7 +107,19 @@ function splitLongSentence(
     if (current) parts.push(current);
     current = "";
     while (rest.length > room()) {
-      const size = room();
+      let size = room();
+      const before = rest.charCodeAt(size - 1);
+      const after = rest.charCodeAt(size);
+      // Do not cut between a high and a low surrogate.
+      if (
+        size > 1 &&
+        before >= 0xd800 &&
+        before <= 0xdbff &&
+        after >= 0xdc00 &&
+        after <= 0xdfff
+      ) {
+        size -= 1;
+      }
       parts.push(rest.slice(0, size));
       rest = rest.slice(size);
     }
