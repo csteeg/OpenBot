@@ -45,8 +45,9 @@ export type ApiRequestOptions = RequestInit & {
  * The answers the spec declares that are not JSON, read as text: the audit trail's CSV export, and a
  * page artifact's model answer, streamed as server-sent events (askArtifactPageModel), which its
  * caller reads as it arrives through `onResponse` (lib/artifacts/page-permissions/page-model.ts), and
- * a run's trace as a readable transcript (exportBotRunTrace, text/plain). Any other success that is
- * not JSON is still a failed request.
+ * a run's trace as a readable transcript (exportBotRunTrace, text/plain). Spoken audio (createSpeech,
+ * audio/mpeg) is read as a Blob, for the player. Any other success that is not JSON is still a failed
+ * request.
  */
 const TEXT_ANSWERS = ["text/csv", "text/event-stream", "text/plain"];
 
@@ -181,6 +182,7 @@ export async function apiRequest<T>(
   if (TEXT_ANSWERS.some((answer) => type.startsWith(answer))) {
     return (await response.text()) as T;
   }
+  if (type.startsWith("audio/")) return (await response.blob()) as T;
   // A success that is not JSON is a failed request, as `client` treats it.
   const body = (await response.json().catch(() => null)) as unknown;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
