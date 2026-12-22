@@ -111,6 +111,11 @@ test("how long ago never says another day than the line over the message", () =>
   const monday = new Date(morning.getTime() - 25 * 3_600_000);
   expect(dayHeading(monday.toISOString(), morning)).toBe("Yesterday");
   expect(saidAgo(monday.toISOString(), morning)).toBe(ago(1, "day"));
+  // 00:10 to 23:40 the same day: 23.5 hours rounds to 24, and the line over it says "Today".
+  const lateEvening = new Date(2026, 11, 22, 23, 40);
+  const justAfterMidnight = new Date(2026, 11, 22, 0, 10).toISOString();
+  expect(dayHeading(justAfterMidnight, lateEvening)).toBe("Today");
+  expect(saidAgo(justAfterMidnight, lateEvening)).toBe(ago(23, "hour"));
   // Under a day still counts hours, even across midnight, where the line says "Yesterday".
   expect(saidAgo(local(11, 21, 23, 55).toISOString(), now)).toBe(
     ago(10, "minute"),

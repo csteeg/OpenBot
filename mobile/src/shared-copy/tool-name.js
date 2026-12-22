@@ -1,5 +1,5 @@
 /**
- * Written by scripts/generate-mobile-shared.ts from shared/tool-name.ts, shared/app-name.ts, shared/event-name.ts, shared/research.ts, shared/connect-prompt.ts, shared/live-check-in.ts, shared/chief-of-staff-schedule.ts, shared/proactivity-look-words.ts, shared/person-time-zone.ts, shared/scheduled-time.ts, shared/openbot-notes.ts, shared/time-text.ts, shared/bot-looking.ts, shared/paused-look.ts, shared/desktop-step.ts and shared/message-times.ts. Do not edit: change shared/ and run
+ * Written by scripts/generate-mobile-shared.ts from shared/tool-name.ts, shared/app-name.ts, shared/event-name.ts, shared/research.ts, shared/connect-prompt.ts, shared/live-check-in.ts, shared/chief-of-staff-schedule.ts, shared/proactivity-look-words.ts, shared/person-time-zone.ts, shared/scheduled-time.ts, shared/openbot-notes.ts, shared/time-text.ts, shared/bot-looking.ts, shared/paused-look.ts, shared/desktop-step.ts, shared/message-times.ts and shared/newer-messages.ts. Do not edit: change shared/ and run
  * `bun run mobile:shared`.
  */
 var __defProp = Object.defineProperty;
@@ -11203,6 +11203,45 @@ function dayDifference(date, now) {
   const start = (value) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
   return Math.round((start(now) - start(date)) / 86400000);
 }
+var SETTLED_STATUSES = new Set([
+  "completed",
+  "failed",
+  "stopped"
+]);
+function newestSettled(held) {
+  let open = -1;
+  held.forEach((message, at) => {
+    if (!SETTLED_STATUSES.has(message.status))
+      open = at;
+  });
+  if (open === -1)
+    return held[0]?.id;
+  return held[open + 1]?.id;
+}
+function withNewer(held, after, answer) {
+  if (answer.messages.some((message) => message.id === after))
+    return { kind: "page" };
+  const from = held.findIndex((message) => message.id === after);
+  if (answer.nextCursor || from < 0)
+    return { kind: "gap" };
+  if (answer.messages.length === 0 && from === 0)
+    return { kind: "newer", messages: held };
+  return {
+    kind: "newer",
+    messages: eachOnce([...answer.messages, ...held.slice(from)])
+  };
+}
+function eachOnce(messages) {
+  const seen = new Set;
+  const out = [];
+  for (const message of messages) {
+    if (seen.has(message.id))
+      continue;
+    seen.add(message.id);
+    out.push(message);
+  }
+  return out;
+}
 export {
   CHIEF_OF_STAFF_DEFAULT,
   CHIEF_OF_STAFF_DEFAULT_WORDS,
@@ -11229,6 +11268,7 @@ export {
   lookSentences,
   lookWaitsOnYou,
   lookWakeSentence,
+  newestSettled,
   ownToolAttempt,
   ownToolFailedLabel,
   readAnotherAccountPrompt,
@@ -11248,6 +11288,7 @@ export {
   settingsAsk,
   shareWords,
   unbreakable,
+  withNewer,
   withoutOpenBotNotes,
   zoneName
 };

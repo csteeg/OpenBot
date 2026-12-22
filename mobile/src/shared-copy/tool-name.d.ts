@@ -7,8 +7,8 @@
  * shared/proactivity-look-words.ts, shared/scheduled-time.ts and shared/person-time-zone.ts, and of
  * `withoutOpenBotNotes` in shared/openbot-notes.ts, and of `desktopStepEnding` in shared/desktop-step.ts with
  * `ownToolAttempt` and `ownToolFailedLabel`, and of `settingsAsk`, `routinesAsk`, `approvalPhrase` and `shareWords` in
- * shared/tool-name.ts, and of `afterPauses`, `dayHeading` and `dayAndTime` in shared/message-times.ts
- * (scripts/generate-mobile-shared.ts).
+ * shared/tool-name.ts, of `afterPauses`, `dayHeading` and `dayAndTime` in shared/message-times.ts, and of
+ * `newestSettled` and `withNewer` in shared/newer-messages.ts (scripts/generate-mobile-shared.ts).
  */
 
 /** A tool call's name in words. */
@@ -339,3 +339,28 @@ export function dayHeading(iso: string | null | undefined, now?: Date): string;
 
 /** The day and time over messages sent after a pause: "Today, 11:45 AM" (shared/message-times.ts). */
 export function dayAndTime(iso: string | null | undefined, now?: Date): string;
+
+/** A message as reading what is new needs it: its id, and where it stands (shared/newer-messages.ts). */
+export type StandingMessage = { id: string; status: string };
+
+/**
+ * What to ask for what is new after, from what is held newest first: the newest message below the oldest one still
+ * able to change (anything but completed, failed or stopped), or the newest when none can (shared/newer-messages.ts).
+ */
+export function newestSettled(
+  held: readonly StandingMessage[],
+): string | undefined;
+
+/**
+ * What a read with `after` answered, put together with what was held: only what is new in front (`newer`), the
+ * newest page of a server that doesn't know `after` (`page`), or more than one answer holds (`gap`)
+ * (shared/newer-messages.ts).
+ */
+export function withNewer<M extends StandingMessage>(
+  held: readonly M[],
+  after: string,
+  answer: { messages: readonly M[]; nextCursor?: string | null },
+):
+  | { kind: "newer"; messages: readonly M[] }
+  | { kind: "page" }
+  | { kind: "gap" };

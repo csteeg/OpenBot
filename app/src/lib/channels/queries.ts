@@ -1,5 +1,10 @@
 import { attachmentUrl as storedAttachmentUrl } from "@openbot/shared/attachments";
 import {
+  eachOnce,
+  newestSettled,
+  withNewer,
+} from "@openbot/shared/newer-messages";
+import {
   type InfiniteData,
   infiniteQueryOptions,
   type QueryClient,
@@ -304,7 +309,7 @@ export const MESSAGE_TIMES_PAGE = 100;
  * every page again.
  *
  * A server that pages for ever ends here: an older page is asked for only when the cursor is one not
- * asked before, and the page it ended holds a message no page before it did.
+ * asked before, and the page it ended holds a message the page before it didn't.
  */
 export function messageTimesQueryOptions(channelId: string, botId: string) {
   return infiniteQueryOptions({
@@ -320,10 +325,9 @@ export function messageTimesQueryOptions(channelId: string, botId: string) {
     ) => {
       const next = page.nextCursor;
       if (!next || params.includes(next)) return undefined;
-      const earlier = new Set(
-        pages.slice(0, -1).flatMap((held) => idsOf(held.messages)),
-      );
-      return idsOf(page.messages).some((id) => !earlier.has(id))
+      // A page that says only what the page before it said goes no further back.
+      const before = new Set(idsOf(pages.at(-2)?.messages));
+      return idsOf(page.messages).some((id) => !before.has(id))
         ? next
         : undefined;
     },
@@ -357,57 +361,37 @@ function readMessageTimes(
   );
 }
 
-/** A message in one of these stands as it will stay; any other is still being written, and changes. */
-const SETTLED = new Set(["completed", "failed"]);
-
 /**
- * What to read what is new after: the newest message held (newest first) below the oldest one still
- * being written, or the newest when none is; none held, nothing. As OpenBot Mobile asks it
- * (`newestSettled` in mobile/src/message-pages.ts), so a reply still being written is read again.
+ * The first page held with what a read with `after` answered put onto it, by the rule OpenBot Mobile
+ * reads by too (`withNewer`, shared/newer-messages.ts); or nothing, where the first page must be read
+ * whole (`gap`).
+ *
+ * ONE DIFFERENCE FROM THE PHONE: a server that doesn't know `after` answers its newest page (`page`).
+ * The phone takes that page as its newest one, and keeps what it pushed out at the seam where its
+ * older pages meet it (mobile/src/message-pages.ts). Here the older pages carry on from the first
+ * page's own cursor, with no seam, so what the first page held stays, behind the answer: taken as
+ * the first page, the messages it no longer holds would fall between it and the next, without times.
  */
-export function newestSettled(
-  held: readonly ConversationMessage[],
-): string | undefined {
-  let open = -1;
-  held.forEach((message, at) => {
-    if (!SETTLED.has(message.status)) open = at;
-  });
-  return open === -1 ? held[0]?.id : held[open + 1]?.id;
-}
-
-/**
- * The first page held with what a read with `after` answered put in front, each message once, the
- * answer's copy first; or nothing, where the first page must be read whole: the answer has a page
- * after it (more was said than one answer holds), or `after` isn't held. A server that doesn't know
- * `after` answers its newest page, which holds `after` itself: that page and what was held, as one.
- * As OpenBot Mobile puts them together (`withNewer` in mobile/src/message-pages.ts).
- */
-export function withNewerMessages(
+function withNewerMessages(
   held: readonly ConversationMessage[],
   after: string,
   answer: ConversationMessagePage,
 ): readonly ConversationMessage[] | undefined {
   const newer = answer.messages ?? [];
-  const ignored = newer.some((message) => message.id === after);
-  const from = held.findIndex((message) => message.id === after);
-  if (from < 0 || (answer.nextCursor && !ignored)) return undefined;
-  // Nothing new, and nothing written above `after`: what was held, as it was.
-  if (newer.length === 0 && from === 0) return held;
-  const seen = new Set<string>();
-  const out: ConversationMessage[] = [];
-  for (const message of [...newer, ...(ignored ? held : held.slice(from))]) {
-    if (seen.has(message.id)) continue;
-    seen.add(message.id);
-    out.push(message);
-  }
-  return out;
+  const merged = withNewer(held, after, {
+    messages: newer,
+    nextCursor: answer.nextCursor ?? null,
+  });
+  if (merged.kind === "newer") return merged.messages;
+  if (merged.kind === "page") return eachOnce([...newer, ...held]);
+  return undefined;
 }
 
 /**
- * Bring the times held for a conversation up to date as a turn starts or ends: only what was said
- * after the newest message that stands as it will stay ({@link newestSettled}) is read, and put onto
- * the first page. The person's message just sent has its time as soon as the server holds it, and no
- * older page is read again.
+ * Bring the times held for a conversation up to date as a Bot's run starts and as a turn ends: only
+ * what was said after the newest message that stands as it will stay (`newestSettled`) is read, and
+ * put onto the first page. The person's message just sent has its time once the server holds it, and
+ * no older page is read again.
  *
  * Where that can't be done, the first page is read whole and the older pages let go, to be read again
  * as the person scrolls back to them: more was said than one answer holds, the server refused `after`

@@ -12,6 +12,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+  channelKeys,
   messageTimesQueryOptions,
   readNewMessageTimes,
 } from "@/lib/channels/queries";
@@ -41,7 +42,7 @@ const NO_TIMES: ReadonlyMap<string, string> = new Map();
  * the transcript doesn't draw (each step of a long run) may take more than one, but a server whose
  * pages never reach it isn't asked for ever.
  */
-export const MAX_PAGES_PER_READ = 10;
+const MAX_PAGES_PER_READ = 10;
 
 /**
  * The times of a conversation with one Bot, joined to its transcript by message id.
@@ -51,20 +52,24 @@ export const MAX_PAGES_PER_READ = 10;
  * conversation does (`listConversationMessages` with the Bot, read in `messageTimesQueryOptions`):
  * the messages the thread holds, each under the id the thread gives it, with its `createdAt`. A
  * message the list doesn't hold yet (one still being written) has no time and draws none, as on
- * OpenBot Mobile. As a turn starts (`busy` going true: the person's message is held now) and as it
- * ends, only what is new is read and put onto what is held (`readNewMessageTimes`).
+ * OpenBot Mobile. As a run of the Bot's starts (`runsStarted` counting up: the server has the
+ * person's message once it says RUN_STARTED) and as a turn ends (`busy` going false), only what is
+ * new is read and put onto what is held (`readNewMessageTimes`).
  *
  * Older pages are read only while the oldest message drawn (`readTo`) is older than every message of
  * the transcript read so far, and only where what was read still meets the transcript: a list that
  * holds none of the transcript's messages reads no further, so nothing is read for a transcript it
  * can't give times to. An older page that fails isn't asked again until the oldest message drawn
- * changes, and one oldest message reads {@link MAX_PAGES_PER_READ} pages at the most.
+ * changes, and one oldest message reads {@link MAX_PAGES_PER_READ} pages at the most. Never beside
+ * a read of what is new: each writes the pages it started from, and the one to end last would put
+ * back what the other added.
  */
 export function useMessageTimes(
   conversationId: string,
   botId: string,
   messages: readonly { id: string }[],
   busy: boolean,
+  runsStarted: number,
 ): MessageTimes {
   const times = useInfiniteQuery(
     messageTimesQueryOptions(conversationId, botId),
@@ -81,48 +86,84 @@ export function useMessageTimes(
     return found;
   }, [pages]);
 
-  // A turn started or ended: what was said is in the list now, with its time.
+  // A run started, or the turn ended: what was said is in the list now, with its time.
   const conversation = `${conversationId}\n${botId}`;
-  const seen = useRef({ conversation, busy });
+  const seen = useRef({ conversation, busy, runsStarted });
   const [owed, setOwed] = useState<string | null>(null);
   useEffect(() => {
     const was = seen.current;
-    seen.current = { conversation, busy };
-    // Another conversation opened: its busy says nothing about a turn there starting or ending.
+    seen.current = { conversation, busy, runsStarted };
+    // Another conversation opened: its busy says nothing about a turn there ending.
     if (was.conversation !== conversation) setOwed(null);
-    else if (was.busy !== busy) setOwed(conversation);
-  }, [conversation, busy]);
-  // One read at a time: an older page read beside it would put back the first page as it was.
+    else if ((was.busy && !busy) || was.runsStarted !== runsStarted)
+      setOwed(conversation);
+  }, [conversation, busy, runsStarted]);
+  /*
+   * One read at a time. Set before the read begins, in the same commit, so the older pages wait for
+   * it (`reading`, as state, would only reach them in the next render).
+   */
+  const readingNewest = useRef(false);
   const [reading, setReading] = useState(false);
   const { isFetching } = times;
   useEffect(() => {
-    if (owed !== conversation || reading || isFetching) return;
+    // A run that started while a read went (`reading`) is read once that read ends.
+    if (
+      owed !== conversation ||
+      reading ||
+      readingNewest.current ||
+      isFetching ||
+      queryClient.isFetching({
+        queryKey: channelKeys.messageTimes(conversationId, botId),
+        exact: true,
+      }) > 0
+    )
+      return;
+    readingNewest.current = true;
     setOwed(null);
     setReading(true);
     readNewMessageTimes(queryClient, conversationId, botId)
       .catch(() => undefined)
-      .finally(() => setReading(false));
+      .finally(() => {
+        readingNewest.current = false;
+        setReading(false);
+      });
   }, [owed, conversation, reading, isFetching, conversationId, botId]);
 
   const [wanted, setWanted] = useState<string | null>(null);
   const { hasNextPage, isFetchNextPageError, fetchNextPage } = times;
-  // For which message older pages were last asked, how many, and how many pages were held then.
-  const asked = useRef({ wanted: null as string | null, pages: 0, held: 0 });
+  /*
+   * For which message older pages were last asked, how many, how many pages were held then, and the
+   * cursor of a page that failed: kept here, because putting what is new onto the first page clears
+   * the query's own error, and the page would be asked again at every turn.
+   */
+  const asked = useRef<{
+    wanted: string | null;
+    pages: number;
+    held: number;
+    failed?: string;
+  }>({ wanted: null, pages: 0, held: 0 });
   useEffect(() => {
     if (
       wanted === null ||
       at.has(wanted) ||
       !hasNextPage ||
       isFetching ||
-      reading
+      reading ||
+      readingNewest.current ||
+      owed === conversation
     )
       return;
     const held = pages?.length ?? 0;
+    const cursor = pages?.at(-1)?.nextCursor ?? undefined;
     // Asked anew for another message, or once the pages were let go (`readNewMessageTimes`).
     if (asked.current.wanted !== wanted || held < asked.current.held)
       asked.current = { wanted, pages: 0, held };
     // The page asked for this message failed, or enough were read for it.
-    else if (isFetchNextPageError || asked.current.pages >= MAX_PAGES_PER_READ)
+    else if (
+      isFetchNextPageError ||
+      (asked.current.failed !== undefined && asked.current.failed === cursor) ||
+      asked.current.pages >= MAX_PAGES_PER_READ
+    )
       return;
     const order = new Map(
       messages.map((message, index) => [message.id, index]),
@@ -144,9 +185,13 @@ export function useMessageTimes(
       reachedAt !== undefined &&
       wantedAt < reachedAt
     ) {
-      asked.current.pages += 1;
-      asked.current.held = held;
-      void fetchNextPage();
+      const asking = asked.current;
+      asking.pages += 1;
+      asking.held = held;
+      void fetchNextPage().then((result) => {
+        if (result.isFetchNextPageError && cursor !== undefined)
+          asking.failed = cursor;
+      });
     }
   }, [
     wanted,
@@ -157,6 +202,8 @@ export function useMessageTimes(
     isFetching,
     isFetchNextPageError,
     reading,
+    owed,
+    conversation,
     fetchNextPage,
   ]);
 

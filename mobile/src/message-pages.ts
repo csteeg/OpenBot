@@ -70,64 +70,10 @@ export function joined(
   return out;
 }
 
-/** A reply in one of these stands as it will stay; any other is still being written, and changes. */
-const SETTLED = new Set(["completed", "failed"]);
-
 /**
- * What to ask for what is new after (`after`): the newest message held below the oldest one still able to change (a
- * reply queued, running, waiting or stopping), or the newest when none can, as the web app's group reads it
- * (`settledAnchor`). Every reply still being written is asked for again, with everything after it, even when people
- * went on talking under it, as they do in a group or a shared conversation while one Bot works: anchored on the newest
- * settled message, a reply still running under it was never read again. None held, the newest page is read whole.
+ * What to ask for what is new after, and how the answer is put together with what is held: the one rule the web app's
+ * message times read by too (shared/newer-messages.ts). Where the answer is the newest page of a server that doesn't
+ * know `after` (`page`), the phone takes it as its newest page: what it pushed out of the page held is kept at the
+ * seam ({@link moved}), so the older pages still meet it.
  */
-export function newestSettled(
-  held: readonly ConversationMessage[],
-): string | undefined {
-  // Held newest first: the oldest open one is the last.
-  let open = -1;
-  held.forEach((message, at) => {
-    if (!SETTLED.has(message.status)) open = at;
-  });
-  if (open === -1) return held[0]?.id;
-  return held[open + 1]?.id;
-}
-
-/**
- * What a read with `after` answered, put together with what was held:
- *
- * - `newer`: only what was said after `after`, all of it: in front of what was held from `after` on. An answer's copy
- *   of a message held already replaces it, and each message is kept once.
- * - `page`: the answer holds `after` itself, so the server doesn't know `after` and answered the newest page as if it
- *   were absent. That page is the newest page, as before.
- * - `gap`: more was said than one answer holds (it has a next page), or `after` isn't held. Read the newest page whole.
- *
- * A message older than `after` that changed or went is not in any answer: it is seen once the phone has let the
- * conversation go (./query-client.ts keeps it half an hour after it was last shown) and reads its newest page whole.
- */
-export function withNewer(
-  held: readonly ConversationMessage[],
-  after: string,
-  answer: {
-    messages: readonly ConversationMessage[];
-    nextCursor?: string | null;
-  },
-):
-  | { kind: "newer"; messages: readonly ConversationMessage[] }
-  | { kind: "page" }
-  | { kind: "gap" } {
-  if (answer.messages.some((message) => message.id === after))
-    return { kind: "page" };
-  const from = held.findIndex((message) => message.id === after);
-  if (answer.nextCursor || from < 0) return { kind: "gap" };
-  // Nothing new, and nothing written above `after`: what was held, as it was.
-  if (answer.messages.length === 0 && from === 0)
-    return { kind: "newer", messages: held };
-  const seen = new Set<string>();
-  const out: ConversationMessage[] = [];
-  for (const message of [...answer.messages, ...held.slice(from)]) {
-    if (seen.has(message.id)) continue;
-    seen.add(message.id);
-    out.push(message);
-  }
-  return { kind: "newer", messages: out };
-}
+export { newestSettled, withNewer } from "./shared-copy/tool-name";

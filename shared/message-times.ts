@@ -70,9 +70,12 @@ let agoFormat: Intl.RelativeTimeFormat | undefined;
  *
  * DAYS ARE CALENDAR DAYS, AS IN THE DAY-AND-TIME LINE OVER IT ({@link dayHeading}). Counted in hours
  * of 24, a message said 33 hours ago, at 1 AM two days back, read "yesterday" while the line over it
- * gave the date. From a day on, it counts the days the calendar does, and weeks as a number ("1 week
- * ago", never "last week", which names a calendar week). Under a minute, or a moment ahead of this
- * clock (a server's clock can run fast), is "now".
+ * gave the date; and 23.6 hours back, on the same day, rounded to "yesterday" under "Today". So on
+ * the same calendar day it stays in hours, 23 at the most; under 24 hours it counts hours (a message
+ * said late yesterday is "2 hours ago" under "Yesterday", which still agrees); from there it counts
+ * the days the calendar does, and weeks as a number ("1 week ago", never "last week", which names a
+ * calendar week). Under a minute, or a moment ahead of this clock (a server's clock can run fast),
+ * is "now".
  */
 export function saidAgo(iso: string, now = new Date()): string {
   const said = Date.parse(iso);
@@ -83,10 +86,12 @@ export function saidAgo(iso: string, now = new Date()): string {
   // The unit after rounding: 59.7 minutes ago is "1 hour ago", not "60 minutes ago".
   const minutes = Math.round(elapsed / 60_000);
   if (minutes < 60) return unbreakable(agoFormat.format(-minutes, "minute"));
+  const days = dayDifference(new Date(said), now);
   const hours = Math.round(elapsed / 3_600_000);
+  // Still today: hours, 23 at the most, for 23.6 hours rounds to a day the line over it calls today.
+  if (days === 0)
+    return unbreakable(agoFormat.format(-Math.min(hours, 23), "hour"));
   if (hours < 24) return unbreakable(agoFormat.format(-hours, "hour"));
-  // At least a day: 23.6 hours on a day that had 25 can still be the same calendar day.
-  const days = Math.max(dayDifference(new Date(said), now), 1);
   if (days < 7) return unbreakable(agoFormat.format(-days, "day"));
   return unbreakable(
     new Intl.RelativeTimeFormat(undefined, { numeric: "always" }).format(

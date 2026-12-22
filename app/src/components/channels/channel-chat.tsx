@@ -2544,6 +2544,11 @@ export function ChannelChat({
     () => turnsGoingAway(channel.id),
   );
   const [runsInFlight, setRunsInFlight] = useState(0);
+  /**
+   * How many of this chat's own runs the server said RUN_STARTED for: it has the person's message
+   * then, so its time is read (`useMessageTimes`).
+   */
+  const [runsStarted, setRunsStarted] = useState(0);
 
   /*
    * THE THIRD FACT: THE SERVER HAS THE TURN. When the person answers an approval, the run that asked
@@ -3227,6 +3232,8 @@ export function ChannelChat({
       },
       // Live on the thread now: if this chat has closed, the one open for this conversation joins the run.
       onRunStartedEvent: () => {
+        // The server has the person's message: its time can be read.
+        setRunsStarted((count) => count + 1);
         // The server has the conversation's first message: no page needs to put it back now.
         if (first) forgetFirstMessage(channel.id);
         if (!onScreen.current) runStartedAway(channel.id);
@@ -4559,7 +4566,8 @@ export function ChannelChat({
       : refused.messages;
   /*
    * THE TURN, not the run: what the transcript is told as `busy` (see where it is drawn). When it
-   * ends, the times of what it said are read (`useMessageTimes`).
+   * ends, the times of what it said are read (`useMessageTimes`); the person's message is read as
+   * the run carrying it starts (`runsStarted`).
    */
   const turnGoing =
     (agent.isRunning && !replaying) ||
@@ -4573,6 +4581,7 @@ export function ChannelChat({
     runtimeAgentId,
     transcript,
     turnGoing,
+    runsStarted,
   );
   /*
    * The notice under the last turn, put down by the person, stays down for that turn: through a
