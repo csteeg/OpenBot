@@ -345,7 +345,7 @@ export type StandingMessage = { id: string; status: string };
 
 /**
  * What to ask for what is new after, from what is held newest first: the newest message below the oldest one still
- * able to change (anything but completed, failed or stopped), or the newest when none can (shared/newer-messages.ts).
+ * able to change (anything but completed or failed), or the newest when none can (shared/newer-messages.ts).
  */
 export function newestSettled(
   held: readonly StandingMessage[],

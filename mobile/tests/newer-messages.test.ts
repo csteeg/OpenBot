@@ -29,8 +29,6 @@ test("what is new is asked for after the newest message that stands as it will s
   expect(newestSettled([message("m2", "failed"), message("m1")])).toBe("m2");
   expect(newestSettled([message("m1", "running")])).toBeUndefined();
   expect(newestSettled([])).toBeUndefined();
-  // A reply somebody stopped keeps what it said, and stands as it will stay.
-  expect(newestSettled([message("m2", "stopped"), message("m1")])).toBe("m2");
 });
 
 test("a reply still being written under newer messages is read again with them", () => {

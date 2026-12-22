@@ -52,7 +52,7 @@ const MAX_PAGES_PER_READ = 10;
  * conversation does (`listConversationMessages` with the Bot, read in `messageTimesQueryOptions`):
  * the messages the thread holds, each under the id the thread gives it, with its `createdAt`. A
  * message the list doesn't hold yet (one still being written) has no time and draws none, as on
- * OpenBot Mobile. As a run of the Bot's starts (`runsStarted` counting up: the server has the
+ * OpenBot Mobile. As a turn's first run starts (`turnsStarted` counting up: the server has the
  * person's message once it says RUN_STARTED) and as a turn ends (`busy` going false), only what is
  * new is read and put onto what is held (`readNewMessageTimes`).
  *
@@ -69,7 +69,7 @@ export function useMessageTimes(
   botId: string,
   messages: readonly { id: string }[],
   busy: boolean,
-  runsStarted: number,
+  turnsStarted: number,
 ): MessageTimes {
   const times = useInfiniteQuery(
     messageTimesQueryOptions(conversationId, botId),
@@ -86,25 +86,26 @@ export function useMessageTimes(
     return found;
   }, [pages]);
 
-  // A run started, or the turn ended: what was said is in the list now, with its time.
+  // A turn's first run started, or the turn ended: what was said is in the list now, with its time.
   const conversation = `${conversationId}\n${botId}`;
-  const seen = useRef({ conversation, busy, runsStarted });
+  const seen = useRef({ conversation, busy, turnsStarted });
   const [owed, setOwed] = useState<string | null>(null);
   useEffect(() => {
     const was = seen.current;
-    seen.current = { conversation, busy, runsStarted };
+    seen.current = { conversation, busy, turnsStarted };
     // Another conversation opened: its busy says nothing about a turn there ending.
     if (was.conversation !== conversation) setOwed(null);
-    else if ((was.busy && !busy) || was.runsStarted !== runsStarted)
+    else if ((was.busy && !busy) || was.turnsStarted !== turnsStarted)
       setOwed(conversation);
-  }, [conversation, busy, runsStarted]);
+  }, [conversation, busy, turnsStarted]);
   /*
    * One read at a time. Set before the read begins, in the same commit, so the older pages wait for
    * it (`reading`, as state, would only reach them in the next render).
    */
   const readingNewest = useRef(false);
   const [reading, setReading] = useState(false);
-  const { isFetching } = times;
+  const { isFetching, dataUpdatedAt, errorUpdatedAt } = times;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `dataUpdatedAt` and `errorUpdatedAt` wake it when a read of the pages ends, which `isFetching` alone can miss: its fetching and idle can reach one render together, so it never changes.
   useEffect(() => {
     // A run that started while a read went (`reading`) is read once that read ends.
     if (
@@ -127,7 +128,16 @@ export function useMessageTimes(
         readingNewest.current = false;
         setReading(false);
       });
-  }, [owed, conversation, reading, isFetching, conversationId, botId]);
+  }, [
+    owed,
+    conversation,
+    reading,
+    isFetching,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    conversationId,
+    botId,
+  ]);
 
   const [wanted, setWanted] = useState<string | null>(null);
   const { hasNextPage, isFetchNextPageError, fetchNextPage } = times;

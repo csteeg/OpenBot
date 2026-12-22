@@ -2545,10 +2545,10 @@ export function ChannelChat({
   );
   const [runsInFlight, setRunsInFlight] = useState(0);
   /**
-   * How many of this chat's own runs the server said RUN_STARTED for: it has the person's message
-   * then, so its time is read (`useMessageTimes`).
+   * How many of this chat's own turns the server said RUN_STARTED for (the first run of each): it
+   * has the person's message then, so its time is read (`useMessageTimes`).
    */
-  const [runsStarted, setRunsStarted] = useState(0);
+  const [turnsStarted, setTurnsStarted] = useState(0);
 
   /*
    * THE THIRD FACT: THE SERVER HAS THE TURN. When the person answers an approval, the run that asked
@@ -3221,6 +3221,12 @@ export function ChannelChat({
     let started = false;
     // The runs whose end reached this browser, down a run's own stream or a join that followed it.
     const endsHeard = new Set<string>();
+    /*
+     * Whether the server said RUN_STARTED for this turn yet. Only the first counts for the person's
+     * message (`turnsStarted`): a turn's later runs (a browser step's answer, a run carried on, a
+     * replay) bring nothing of theirs, and the turn's end reads what they said.
+     */
+    let heardStart = false;
     const watching = target.subscribe({
       onRunInitialized: () => {
         started = true;
@@ -3233,7 +3239,8 @@ export function ChannelChat({
       // Live on the thread now: if this chat has closed, the one open for this conversation joins the run.
       onRunStartedEvent: () => {
         // The server has the person's message: its time can be read.
-        setRunsStarted((count) => count + 1);
+        if (!heardStart) setTurnsStarted((count) => count + 1);
+        heardStart = true;
         // The server has the conversation's first message: no page needs to put it back now.
         if (first) forgetFirstMessage(channel.id);
         if (!onScreen.current) runStartedAway(channel.id);
@@ -4567,7 +4574,7 @@ export function ChannelChat({
   /*
    * THE TURN, not the run: what the transcript is told as `busy` (see where it is drawn). When it
    * ends, the times of what it said are read (`useMessageTimes`); the person's message is read as
-   * the run carrying it starts (`runsStarted`).
+   * the run carrying it starts (`turnsStarted`).
    */
   const turnGoing =
     (agent.isRunning && !replaying) ||
@@ -4581,7 +4588,7 @@ export function ChannelChat({
     runtimeAgentId,
     transcript,
     turnGoing,
-    runsStarted,
+    turnsStarted,
   );
   /*
    * The notice under the last turn, put down by the person, stays down for that turn: through a

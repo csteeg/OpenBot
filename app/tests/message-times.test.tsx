@@ -141,17 +141,17 @@ function Conversation({
   channel = CHANNEL,
   messages,
   busy = false,
-  runsStarted = 0,
+  turnsStarted = 0,
   onTimes,
 }: {
   channel?: string;
   messages: Message[];
   busy?: boolean;
   /** How many runs the server said RUN_STARTED for, as the conversation screen counts them. */
-  runsStarted?: number;
+  turnsStarted?: number;
   onTimes?: (times: MessageTimes) => void;
 }) {
-  const times = useMessageTimes(channel, BOT, messages, busy, runsStarted);
+  const times = useMessageTimes(channel, BOT, messages, busy, turnsStarted);
   useEffect(() => {
     onTimes?.(times);
   }, [times, onTimes]);
@@ -307,7 +307,7 @@ test("the person's message gets its time as the Bot's run starts, the reply as t
 
   // The run starts (RUN_STARTED): the server holds their message now.
   listed = [...listed, person("u2", "And tomorrow?", ago(60_000))];
-  view.rerender(draw({ messages: sent, busy: true, runsStarted: 1 }));
+  view.rerender(draw({ messages: sent, busy: true, turnsStarted: 1 }));
   // Their message has its time and, after the pause, its day line, while the Bot is still at work.
   await waitFor(() =>
     expect(timesIn(view.container, "[data-day-line]")).toEqual([
@@ -329,13 +329,13 @@ test("the person's message gets its time as the Bot's run starts, the reply as t
     ...sent,
     { id: "a2", role: "assistant", content: "One meeting." },
   ];
-  view.rerender(draw({ messages: answered, busy: true, runsStarted: 1 }));
+  view.rerender(draw({ messages: answered, busy: true, turnsStarted: 1 }));
   await settleReactWork();
   expect(asked).toHaveLength(2);
 
   // The server keeps the reply; the run ends.
   listed = [...listed, bot("a2", "One meeting.", ago(30_000))];
-  view.rerender(draw({ messages: answered, busy: false, runsStarted: 1 }));
+  view.rerender(draw({ messages: answered, busy: false, turnsStarted: 1 }));
   await waitFor(() =>
     expect(timesIn(view.container, "[data-reply-actions]")).toContain(
       ago(30_000),
@@ -364,7 +364,9 @@ test("a message read after that went (400) reads the first page whole", async ()
     person("u1", "Hello", ago(10 * 60_000)),
     person("u2", "Still there?", ago(60_000)),
   ];
-  view.rerender(draw({ messages: thread(listed), busy: true, runsStarted: 1 }));
+  view.rerender(
+    draw({ messages: thread(listed), busy: true, turnsStarted: 1 }),
+  );
   await waitFor(() =>
     expect(timesIn(view.container, '[data-slot="own-message-copy"]')).toEqual([
       ago(10 * 60_000),
@@ -404,7 +406,7 @@ test("Copy keeps the keyboard's focus as the reply's time arrives", async () => 
     draw({
       messages: [...turn, { id: "u2", role: "user", content: "Thanks" }],
       busy: true,
-      runsStarted: 1,
+      turnsStarted: 1,
     }),
   );
   await waitFor(() =>
@@ -584,7 +586,7 @@ test("an older page that fails isn't asked for again until the person scrolls fu
     ...messages,
     { id: "m60", role: "user", content: "One more thing" },
   ];
-  view.rerender(draw({ messages: more, busy: true, runsStarted: 1 }));
+  view.rerender(draw({ messages: more, busy: true, turnsStarted: 1 }));
   await waitFor(() =>
     expect(timesIn(view.container, '[data-slot="own-message-copy"]')).toContain(
       ago(30_000),
@@ -596,7 +598,7 @@ test("an older page that fails isn't asked for again until the person scrolls fu
 
   // The server answers again; scrolled further back, the older pages are read.
   olderPage = null;
-  view.rerender(draw({ messages: more, runsStarted: 1 }));
+  view.rerender(draw({ messages: more, turnsStarted: 1 }));
   act(() => scrollBack(view.container));
   await waitFor(
     () =>
@@ -683,7 +685,7 @@ test("a run that starts while an older page is on its way: what is new is kept w
     ...messages,
     { id: "m60", role: "user", content: "One more thing" },
   ];
-  view.rerender(draw({ messages: more, busy: true, runsStarted: 1 }));
+  view.rerender(draw({ messages: more, busy: true, turnsStarted: 1 }));
   await settleReactWork();
 
   // The page lands (the run's steps: none of the transcript), and reading goes on to the page that
@@ -735,7 +737,7 @@ test("a server that doesn't know after: its newest page goes in front, and what 
         { id: "m60", role: "user", content: "One more thing" },
       ],
       busy: true,
-      runsStarted: 1,
+      turnsStarted: 1,
       onTimes,
     }),
   );
@@ -773,7 +775,7 @@ test("once the older pages are let go, scrolled-back messages are read again fro
     draw({
       messages: messages.filter((message) => message.id !== "m59"),
       busy: true,
-      runsStarted: 1,
+      turnsStarted: 1,
     }),
   );
   await waitFor(() => expect(olderReads()).toBe(20), { timeout: 5_000 });

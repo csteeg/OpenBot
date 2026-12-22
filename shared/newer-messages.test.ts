@@ -9,21 +9,18 @@ import { eachOnce, newestSettled, withNewer } from "./newer-messages";
 const message = (id: string, status = "completed") => ({ id, status });
 const ids = (list: readonly { id: string }[]) => list.map((item) => item.id);
 
-test("a reply somebody stopped stands as it will stay, as a finished or failed one does", () => {
-  // A shared conversation: the Bot was stopped part way, and nothing more will be written to it.
-  expect(
-    newestSettled([message("m3", "stopped"), message("m2"), message("m1")]),
-  ).toBe("m3");
+test("what is new is asked after the newest message below every reply still being written", () => {
   expect(
     newestSettled([
-      message("m4", "running"),
-      message("m3", "stopped"),
-      message("m2"),
+      message("m3", "running"),
+      message("m2", "failed"),
+      message("m1"),
     ]),
-  ).toBe("m3");
-  // Still being written: queued, running, waiting, and a status the API adds later.
+  ).toBe("m2");
+  // Anything but completed or failed is still being written, a status the API adds later too.
   for (const open of ["queued", "running", "waiting", "stopping"])
     expect(newestSettled([message("m2", open), message("m1")])).toBe("m1");
+  expect(newestSettled([message("m1", "running")])).toBeUndefined();
 });
 
 test("a server that doesn't know after answers its newest page, and says so by holding after", () => {

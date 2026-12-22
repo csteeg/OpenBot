@@ -15,14 +15,12 @@ export type StandingMessage = { id: string; status: string };
 
 /**
  * A message in one of these stands as it will stay: a person's message and a finished reply
- * (`completed`), a reply that failed (`failed`), and one somebody stopped, which keeps what the Bot
- * wrote before it (`stopped`, in a shared conversation). Any other (`queued`, `running`, `waiting`,
- * or one the API adds later) is still being written, and changes.
+ * (`completed`), and a reply that failed (`failed`), as the API's `after` asks for. Any other is
+ * still being written, and changes.
  */
 export const SETTLED_STATUSES: ReadonlySet<string> = new Set([
   "completed",
   "failed",
-  "stopped",
 ]);
 
 /**

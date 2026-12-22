@@ -11205,8 +11205,7 @@ function dayDifference(date, now) {
 }
 var SETTLED_STATUSES = new Set([
   "completed",
-  "failed",
-  "stopped"
+  "failed"
 ]);
 function newestSettled(held) {
   let open = -1;
