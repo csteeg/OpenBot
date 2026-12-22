@@ -257,6 +257,7 @@ import { FollowScroll, RESUME_PX, useFollowIntent } from "./follow-intent";
 import { useLandingMessage } from "./landing-message";
 import { LateRenderersContext, LateRenderersWatch } from "./late-renderers";
 import { mendedSends } from "./mended-sends";
+import { DayLine, dayLinesOf, type MessageTimes } from "./message-times";
 import {
   firstUnreadAfter,
   newestAnswerStart,
@@ -467,9 +468,16 @@ type ChatTranscriptProps = {
    * said next: a note says which above the first of them.
    */
   partsNotLoaded?: ReadonlyMap<string, PartsNotLoaded>;
+  /**
+   * When its messages were said, by message id (`useMessageTimes`): beside the actions under a
+   * message, and as a line with the day and time over one sent after a pause. Absent, or a message
+   * it doesn't hold, and no time is drawn.
+   */
+  times?: MessageTimes;
 };
 
 const NO_FALLBACKS: ReadonlyMap<string, ModelFallback> = new Map();
+const NO_DAY_LINES: ReadonlyMap<string, string> = new Map();
 const NO_PARTS_NOT_LOADED: ReadonlyMap<string, PartsNotLoaded> = new Map();
 
 /** One shared empty array, so a screen without a queue does not hand down a new one per render. */
@@ -1843,12 +1851,15 @@ const ON_HOVER =
  * or, when its turn ends on a line of steps after them, under that line (`actionsAfterSteps`).
  */
 function ReplyActions({
+  at,
   copy,
   messageId,
   newestReply,
   settled,
   threadId,
 }: {
+  /** When the reply's last words were said, when known (`MessageTime`). */
+  at: string | undefined;
   /** The reply's words, as `replyCopies` joins them. */
   copy: string;
   /** The reply's last words, which the toolbar is about. */
@@ -1864,7 +1875,12 @@ function ReplyActions({
       data-reply-actions=""
       inert={!settled}
     >
-      <ReplyToolbar messageId={messageId} text={copy} threadId={threadId} />
+      <ReplyToolbar
+        messageId={messageId}
+        text={copy}
+        threadId={threadId}
+        {...(at !== undefined ? { at } : {})}
+      />
     </div>
   );
 }
@@ -1882,6 +1898,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
   messageId,
   underItsCard = false,
   refused = false,
+  saidAt,
 }: {
   commandLabels?: string;
   /**
@@ -1897,6 +1914,8 @@ const TranscriptMessage = memo(function TranscriptMessage({
   role: "user" | "assistant";
   /** The turn this message asked for was refused before it ran: a routine's says it didn't run. */
   refused?: boolean;
+  /** When it was said (`createdAt`), drawn beside its actions. Absent while it isn't known. */
+  saidAt?: string | undefined;
   /** A task's result drawn directly under that task's card. See `reportsUnderTheirCards`. */
   underItsCard?: boolean;
   /** The people and channels this conversation's Slack steps named, for mentions in the reply. */
@@ -2104,7 +2123,12 @@ const TranscriptMessage = memo(function TranscriptMessage({
               className={cn("mt-1 ml-auto w-fit", ON_HOVER)}
               data-slot="own-message-copy"
             >
-              <ReplyToolbar messageId={messageId} text={said} />
+              <ReplyToolbar
+                messageId={messageId}
+                ownMessage
+                text={said}
+                {...(saidAt !== undefined ? { at: saidAt } : {})}
+              />
             </div>
           ) : null}
           {/*
@@ -2122,6 +2146,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
            */}
           {!isUser && copy !== undefined && (settled || streaming) ? (
             <ReplyActions
+              at={saidAt}
               copy={copy}
               messageId={messageId}
               newestReply={newestReply}
@@ -3735,6 +3760,7 @@ export function ChatTranscript({
   reconnecting = null,
   modelFallbacks = NO_FALLBACKS,
   partsNotLoaded = NO_PARTS_NOT_LOADED,
+  times,
 }: ChatTranscriptProps) {
   // Drawn again when a step's result cut short here has been read back whole (`live-window.ts`).
   useSyncExternalStore(onReadBack, readBackCount);
@@ -4116,6 +4142,20 @@ export function ChatTranscript({
     older !== undefined,
   );
   const { drawEarlier, drawTo, from: pagesFrom } = pages;
+  /*
+   * The oldest message drawn, told to whoever reads the times (`readTo`), so the times of older
+   * messages are read as the person scrolls back to them, and not before.
+   */
+  const oldestDrawn = items
+    .slice(pagesFrom)
+    .find((item) => item.kind === "text" || item.kind === "attachments");
+  const oldestDrawnMessage = oldestDrawn
+    ? personMessageOf(oldestDrawn.id)
+    : undefined;
+  const readTimesTo = times?.readTo;
+  useEffect(() => {
+    if (oldestDrawnMessage !== undefined) readTimesTo?.(oldestDrawnMessage);
+  }, [oldestDrawnMessage, readTimesTo]);
   /*
    * EVERY ROW HELD IS DRAWN BEFORE AN OLDER PAGE IS READ. Near the top with rows held and not drawn,
    * the page before is drawn; near the top with every row held drawn and older messages still to
@@ -4530,6 +4570,24 @@ export function ChatTranscript({
   const fallbackAbove = placedAbove(items, modelFallbacks);
   // Where each run's note of parts that didn't load is said: the same way, above what came next.
   const partsAbove = placedAbove(items, partsNotLoaded);
+  /*
+   * The day and time over the first message and over each one said after a pause, as OpenBot Mobile
+   * draws them (shared/message-times.ts): measured between the rows that are messages of their own,
+   * the person's (their words, or their files) and the Bot's words, by when each was said. A row
+   * folded into a turn's line, a step, a card, or a message with no time yet moves nothing.
+   */
+  const timeAt = times?.at;
+  const dayLines = timeAt
+    ? dayLinesOf(
+        items.filter(
+          (item) =>
+            (item.kind === "text" || item.kind === "attachments") &&
+            !taskWork.folds.inside.has(item.id) &&
+            !taskWork.folds.at.has(item.id),
+        ),
+        (rowId) => timeAt.get(personMessageOf(rowId)),
+      )
+    : NO_DAY_LINES;
 
   const rowContent = (
     item: TranscriptItem,
@@ -4602,6 +4660,7 @@ export function ChatTranscript({
       <TranscriptMessage
         threadId={threadId}
         messageId={item.id}
+        saidAt={times?.at.get(item.id)}
         copy={actionsMoved.has(item.id) ? undefined : replies.get(item.id)}
         newestReply={item.id === newestReply}
         settled={!busy || index < turnStart}
@@ -4709,6 +4768,7 @@ export function ChatTranscript({
           </WorkedFor>
           {replyEnded !== undefined && replyCopy !== undefined ? (
             <ReplyActions
+              at={times?.at.get(replyEnded)}
               copy={replyCopy}
               messageId={replyEnded}
               newestReply={replyEnded === newestReply}
@@ -4722,6 +4782,8 @@ export function ChatTranscript({
     if (inSubtaskList.has(item.id)) return null;
     // A refused turn's notice, under the last row of the person's message it answered.
     const refusal = refusedUnder.get(item.id);
+    // The day and time over a message said after a pause (`dayLinesOf`).
+    const dayLine = dayLines.get(item.id);
     /*
      * Under an answer the Bot drew: the way to keep it as an artifact, once its turn is over. Not on
      * a read-only row, whose presses go nowhere.
@@ -4751,6 +4813,12 @@ export function ChatTranscript({
           : {})}
         {...rowGuard}
       >
+        {/*
+         * Inside the message's own row, as a refusal's notice is, and for the same reason: the
+         * scroller counts rows by position, and a line drawn as a row of its own would read as a new
+         * message arriving.
+         */}
+        {dayLine !== undefined ? <DayLine at={dayLine} /> : null}
         {rowContent(subtaskLists.get(item.id) ?? item, index)}
         {cardEnded !== undefined && cardCopy !== undefined ? (
           // Lined up with the card, under the face of the Bot that drew it where it has one.
@@ -4764,6 +4832,7 @@ export function ChatTranscript({
             }
           >
             <ReplyActions
+              at={times?.at.get(cardEnded)}
               copy={cardCopy}
               messageId={cardEnded}
               newestReply={cardEnded === newestReply}

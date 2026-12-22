@@ -39,6 +39,7 @@ import {
   showingQueue,
 } from "@/components/channels/composer/queue-store";
 import { ComposerColumn } from "@/components/channels/conversation-columns";
+import type { MessageTimes } from "@/components/channels/message-times";
 import {
   NotifyPrompt,
   notifyPromptAnswered,
@@ -119,6 +120,7 @@ export function ConversationView({
   reconnecting = null,
   modelFallbacks,
   partsNotLoaded,
+  times,
   stoppable,
   queueWhileBusy = false,
   queueKey,
@@ -226,6 +228,8 @@ export function ConversationView({
   modelFallbacks?: ReadonlyMap<string, ModelFallback>;
   /** Parts of the Bot a run went on without; see the transcript's `partsNotLoaded`. */
   partsNotLoaded?: ReadonlyMap<string, PartsNotLoaded>;
+  /** When its messages were said, for the transcript to draw (`useMessageTimes`). */
+  times?: MessageTimes;
   /**
    * There is a run for Stop to abort, which is a narrower fact than `pending` and is the honest one
    * to draw a Stop button from. Defaults to `pending` for a caller with no gap between the two.
@@ -1060,6 +1064,7 @@ export function ConversationView({
           reconnecting={reconnecting}
           {...(modelFallbacks ? { modelFallbacks } : {})}
           {...(partsNotLoaded ? { partsNotLoaded } : {})}
+          {...(times ? { times } : {})}
         />
       </div>
       {/* The composer's column, shared with a group conversation; see `ComposerColumn`. */}

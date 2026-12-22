@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 /*
  * Time that is still passing, as a screen shows it: how long something has been going, and how long
@@ -16,6 +16,47 @@ export function useNow(everyMs: number, ticking = true): number {
     return () => clearInterval(timer);
   }, [everyMs, ticking]);
   return now;
+}
+
+/** How often the shared clock is read again: often enough that "now" turns into "1 minute ago" in time. */
+export const SHARED_CLOCK_MS = 30_000;
+
+/** Everything on screen reading {@link useSharedNow}, and the one timer they share while there is any. */
+const sharedClock = {
+  now: Date.now(),
+  listeners: new Set<() => void>(),
+  timer: undefined as ReturnType<typeof setInterval> | undefined,
+};
+
+function subscribeSharedClock(listener: () => void): () => void {
+  if (sharedClock.listeners.size === 0) {
+    sharedClock.now = Date.now();
+    sharedClock.timer = setInterval(() => {
+      sharedClock.now = Date.now();
+      for (const told of sharedClock.listeners) told();
+    }, SHARED_CLOCK_MS);
+  }
+  sharedClock.listeners.add(listener);
+  return () => {
+    sharedClock.listeners.delete(listener);
+    if (sharedClock.listeners.size === 0) clearInterval(sharedClock.timer);
+  };
+}
+
+/**
+ * This clock's time, read again every {@link SHARED_CLOCK_MS} by ONE timer for the whole screen.
+ *
+ * For a time that is said on many rows at once, such as when each message of a conversation was
+ * said: {@link useNow} gives each row a timer of its own, a hundred of them for a hundred messages,
+ * each drawing its row at its own moment. These are all told in the same tick, and only the rows
+ * that read the clock draw again, never the messages around them.
+ */
+export function useSharedNow(): number {
+  return useSyncExternalStore(
+    subscribeSharedClock,
+    () => sharedClock.now,
+    () => sharedClock.now,
+  );
 }
 
 /** Seconds since `startedAt`, ticking once a second while there is one. */

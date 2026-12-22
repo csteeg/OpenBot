@@ -52,6 +52,7 @@ import { conversationDraftKey } from "@/components/channels/composer/saved-draft
 import { ConversationIntro } from "@/components/channels/conversation-intro";
 import { ConversationView } from "@/components/channels/conversation-view";
 import { LostBotNotice } from "@/components/channels/lost-bot-notice";
+import { useMessageTimes } from "@/components/channels/message-times";
 import { ProgressRow } from "@/components/channels/progress-row";
 import { useRunStatus } from "@/components/channels/run-status";
 import {
@@ -4557,6 +4558,23 @@ export function ChannelChat({
       ? [...refused.messages, outgoing]
       : refused.messages;
   /*
+   * THE TURN, not the run: what the transcript is told as `busy` (see where it is drawn). When it
+   * ends, the times of what it said are read (`useMessageTimes`).
+   */
+  const turnGoing =
+    (agent.isRunning && !replaying) ||
+    turnsInFlight > 0 ||
+    turnsAway > 0 ||
+    carryingOn ||
+    carriedByServer;
+  // When each message was said, joined to the transcript by id: beside its actions, and after a pause.
+  const times = useMessageTimes(
+    channel.id,
+    runtimeAgentId,
+    transcript,
+    turnGoing,
+  );
+  /*
    * The notice under the last turn, put down by the person, stays down for that turn: through a
    * refresh, and through a reload whose replay says again how the run ended. See
    * `useStoppedTurnDismissal`.
@@ -4873,13 +4891,8 @@ export function ChannelChat({
              * history (`replaying`): the agent reports itself running then with nothing running, and
              * the stored copy drawn meanwhile is a conversation at rest, not a turn going.
              */
-            busy={
-              (agent.isRunning && !replaying) ||
-              turnsInFlight > 0 ||
-              turnsAway > 0 ||
-              carryingOn ||
-              carriedByServer
-            }
+            busy={turnGoing}
+            times={times}
             // The `/` menu exposes only skills granted to this Bot.
             commands={skillCommands}
             modelPicker={

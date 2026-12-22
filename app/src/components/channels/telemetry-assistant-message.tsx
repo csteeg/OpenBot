@@ -11,6 +11,7 @@ import {
   useResultVisibility,
 } from "@/lib/product-telemetry";
 import { ChatReportAction } from "./chat-report-action";
+import { MessageTime } from "./message-times";
 import { WithFallbackNotice } from "./run-status";
 
 const ResultContext = createContext<{
@@ -109,11 +110,20 @@ export const TelemetryAssistantMessage = Object.assign(
  * reply would have counted as two rows.
  */
 export function ReplyToolbar({
+  at,
   messageId,
+  ownMessage = false,
   text,
   threadId,
 }: {
+  /**
+   * When the message was said, drawn beside its actions ("5 minutes ago", `MessageTime`). Absent
+   * while it isn't known, as for a message still being written: nothing is drawn for it.
+   */
+  at?: string;
   messageId: string;
+  /** Under the person's own message, pushed to the right: the time goes before Copy, as Claude has it. */
+  ownMessage?: boolean;
   text: string;
   threadId?: string;
 }) {
@@ -125,16 +135,36 @@ export function ReplyToolbar({
     }),
     [threadId, messageId],
   );
+  /* The SDK's styles apply inside `data-copilotkit`, as they do around its own messages. */
+  const toolbar = (
+    <div data-copilotkit="" style={{ display: "contents" }}>
+      <CopilotChatAssistantMessage.Toolbar
+        // As wide as its buttons, with the time beside it rather than at the far end of the row.
+        {...(at !== undefined ? { style: { width: "auto" } } : {})}
+      >
+        <div className="cpk:flex cpk:w-full cpk:items-center cpk:gap-1">
+          <ResultCopyButton onClick={() => copyText(text)} />
+        </div>
+      </CopilotChatAssistantMessage.Toolbar>
+    </div>
+  );
   return (
     <ResultContext.Provider value={result}>
-      {/* The SDK's styles apply inside `data-copilotkit`, as they do around its own messages. */}
-      <div data-copilotkit="" style={{ display: "contents" }}>
-        <CopilotChatAssistantMessage.Toolbar>
-          <div className="cpk:flex cpk:w-full cpk:items-center cpk:gap-1">
-            <ResultCopyButton onClick={() => copyText(text)} />
-          </div>
-        </CopilotChatAssistantMessage.Toolbar>
-      </div>
+      {at === undefined ? (
+        toolbar
+      ) : (
+        /*
+         * THE TIME IS BESIDE THE SDK'S TOOLBAR, NOT IN IT. Inside `data-copilotkit` the SDK sets its
+         * own palette, and the app's muted text came out a lighter grey than the same token
+         * everywhere else (oklch 0.556 for 0.46 in light), a different colour from the day line
+         * above the message. Out here it is the app's own token (message-times-layout.test.tsx).
+         */
+        <div className="flex items-center gap-1">
+          {ownMessage ? <MessageTime at={at} /> : null}
+          {toolbar}
+          {ownMessage ? null : <MessageTime at={at} />}
+        </div>
+      )}
     </ResultContext.Provider>
   );
 }

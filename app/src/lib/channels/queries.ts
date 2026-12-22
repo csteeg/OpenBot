@@ -9,6 +9,7 @@ import { everyPage } from "@/lib/api/every-page";
 import {
   getConversation,
   getGetAttachmentUrl,
+  listConversationMessages,
   listConversations,
   listRefusedTurns,
 } from "@/lib/api/generated/conversations/conversations";
@@ -17,6 +18,7 @@ import type {
   Conversation,
   ConversationAudience,
   ConversationImportedFrom,
+  ConversationMessagePage,
   ConversationSummary,
   ListConversationsMatch,
   LostBot,
@@ -191,6 +193,9 @@ export const channelKeys = {
   /** The caller's turns in one conversation that were refused before they ran. */
   refusedTurns: (channelId: string) =>
     ["channels", "refused-turns", channelId] as const,
+  /** When each message of one Bot's conversation was said, read a page at a time. */
+  messageTimes: (channelId: string, botId: string) =>
+    ["channels", "message-times", channelId, botId] as const,
   /** The text of one attached file, by the attachment's id. */
   attachmentText: (attachmentId: string) =>
     ["channels", "attachment-text", attachmentId] as const,
@@ -276,6 +281,46 @@ export function refusedTurnsQueryOptions(channelId: string) {
         );
         return { items: page.refusedTurns, nextCursor: page.nextCursor };
       }),
+  });
+}
+
+/**
+ * How many messages a page of {@link messageTimesQueryOptions} asks for: as many as a conversation
+ * opens with (`HISTORY_PAGE` in lib/copilot/thread-messages.ts).
+ */
+export const MESSAGE_TIMES_PAGE = 100;
+
+/**
+ * When each message of a conversation with one Bot was said, newest first, a page at a time, as the
+ * conversation screen draws its times (`useMessageTimes`).
+ *
+ * The transcript itself comes from the thread over AG-UI, whose messages carry no time. The server's
+ * list of the same conversation (`listConversationMessages` with the Bot) gives each message its
+ * `createdAt` under the id the thread gives it, as OpenBot Mobile reads it, so the times are joined
+ * to the transcript by id. The first page is as many messages as a conversation opens with
+ * (`HISTORY_PAGE`); an older one is read only as the person scrolls back to messages it would cover.
+ */
+export function messageTimesQueryOptions(channelId: string, botId: string) {
+  return infiniteQueryOptions({
+    queryKey: channelKeys.messageTimes(channelId, botId),
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }): Promise<ConversationMessagePage> =>
+      listConversationMessages(
+        organizationId(),
+        channelId,
+        {
+          botId,
+          limit: MESSAGE_TIMES_PAGE,
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        {
+          signal,
+          fallback:
+            "Couldn't load when this conversation's messages were sent.",
+        },
+      ),
+    getNextPageParam: (page: ConversationMessagePage) =>
+      page.nextCursor ?? undefined,
   });
 }
 

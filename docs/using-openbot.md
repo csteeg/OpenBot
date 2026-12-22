@@ -153,6 +153,19 @@ The notes are never part of the answer. Some models write them for you as they w
 them, and a connected Bot can send them too. A note that isn't about the work, such as one that talks
 about what it was given instead, is left out.
 
+## See when something was said
+
+Beside the buttons under a message, such as **Copy**, it says how long ago it was said: "now", "5
+minutes ago", "3 weeks ago". Point at it, or move to it with Tab, to see the whole date and time.
+Under a Bot's latest answer it's always there; under your own messages and earlier answers it shows
+when you point at the message, as Copy does.
+
+When a conversation is taken up again after a pause of more than half an hour, a line with the day
+and time sits above the first message after it: "Today, 8:42 AM", "Yesterday, 5:42 PM", or the date
+further back. The first message of a conversation has one too. OpenBot Mobile marks pauses the same
+way. A message the Bot is still writing, or one you just sent, gets its time once the Bot's turn is
+over.
+
 ## See where a Bot is on a long job
 
 On a long job, one of many parts such as working through a list one by one or research across many
