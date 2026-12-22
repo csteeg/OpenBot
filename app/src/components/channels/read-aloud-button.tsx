@@ -1,5 +1,6 @@
 import { CopilotChatAssistantMessage } from "@copilotkit/react-core/v2";
-import { useEffect } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { useContext, useEffect } from "react";
 import { IconLoader, IconPlayerStop, IconVolume } from "@/components/icons";
 import { toast } from "@/components/ui/toast";
 import type { ReadAloudState } from "@/lib/read-aloud/player";
@@ -16,13 +17,14 @@ let said: ReadAloudState | null = null;
  * reading, the person turned it off, or the reply has nothing to say aloud (only code, only a card).
  * Only one reply sounds at a time on a page: pressing another reply's button moves the voice there.
  */
-export function ReadAloudButton({
-  id,
-  markdown,
-}: {
-  id: string;
-  markdown: string;
-}) {
+export function ReadAloudButton(props: { id: string; markdown: string }) {
+  // Whether the installation reads aloud is the server's word, asked through the query client. A
+  // transcript drawn without one (a test, an embed) has not heard it, so it offers no reading.
+  const queryClient = useContext(QueryClientContext);
+  return queryClient ? <ReadAloudControl {...props} /> : null;
+}
+
+function ReadAloudControl({ id, markdown }: { id: string; markdown: string }) {
   const { available, state, toggle } = useReadAloud();
   const failure = state.error;
   useEffect(() => {
