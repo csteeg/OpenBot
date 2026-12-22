@@ -199,6 +199,29 @@ test("a deployment that offers no reading has no Read aloud", async () => {
   expect(view.queryByRole("button", { name: "Read aloud" })).toBeNull();
 });
 
+test("a transcript drawn without a query client draws its reply with Copy and no Read aloud", async () => {
+  // Some views draw a transcript outside the app's query client (a test, an embed). The server's
+  // offer can't be asked there, so the reply is drawn without Read aloud rather than failing.
+  const view = render(
+    <CopilotKitProvider
+      runtimeUrl="http://127.0.0.1:3010/api/copilotkit"
+      enableInspector={false}
+    >
+      <ChatTranscript
+        busy={false}
+        messages={conversation(REPLY)}
+        threadId="thread-no-client"
+      />
+    </CopilotKitProvider>,
+  );
+  await flush();
+  expect(
+    view.queryAllByRole("button", { name: "Copy" }).length,
+  ).toBeGreaterThan(0);
+  expect(view.queryByRole("button", { name: "Read aloud" })).toBeNull();
+  expect(speech).toHaveLength(0);
+});
+
 test("Read aloud asks the server for the reply's words and becomes Stop reading, which stops it", async () => {
   const view = render(transcript(conversation(REPLY)));
   await flush();
