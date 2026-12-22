@@ -39,8 +39,25 @@ function subscribeSharedClock(listener: () => void): () => void {
   sharedClock.listeners.add(listener);
   return () => {
     sharedClock.listeners.delete(listener);
-    if (sharedClock.listeners.size === 0) clearInterval(sharedClock.timer);
+    if (sharedClock.listeners.size === 0) {
+      clearInterval(sharedClock.timer);
+      sharedClock.timer = undefined;
+    }
   };
+}
+
+/**
+ * The shared clock's time. While no timer runs (nothing on screen read it yet, or it was left), the
+ * time kept may be from long ago: read again once it is older than a tick, so the first rows drawn
+ * don't show an old time until the timer starts. The same answer between two calls, as React needs.
+ */
+function sharedNow(): number {
+  if (
+    sharedClock.timer === undefined &&
+    Date.now() - sharedClock.now > SHARED_CLOCK_MS
+  )
+    sharedClock.now = Date.now();
+  return sharedClock.now;
 }
 
 /**
@@ -52,11 +69,7 @@ function subscribeSharedClock(listener: () => void): () => void {
  * that read the clock draw again, never the messages around them.
  */
 export function useSharedNow(): number {
-  return useSyncExternalStore(
-    subscribeSharedClock,
-    () => sharedClock.now,
-    () => sharedClock.now,
-  );
+  return useSyncExternalStore(subscribeSharedClock, sharedNow, sharedNow);
 }
 
 /** Seconds since `startedAt`, ticking once a second while there is one. */

@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
-import { afterPauses, dayAndTime, dayHeading, PAUSE_MS } from "./message-times";
-import { formatDate, formatTime } from "./time-text";
+import {
+  afterPauses,
+  dayAndTime,
+  dayHeading,
+  PAUSE_MS,
+  saidAgo,
+} from "./message-times";
+import { formatDate, formatTime, unbreakable } from "./time-text";
 
 /**
  * Where a conversation's day-and-time lines go, and what they say: the rule the web app and OpenBot
@@ -84,4 +90,46 @@ test("no time, or a time that isn't one, reads as nothing", () => {
     expect(dayHeading(nothing, now)).toBe("");
     expect(dayAndTime(nothing, now)).toBe("");
   }
+  expect(saidAgo("not a date", now)).toBe("");
+});
+
+const auto = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+const always = new Intl.RelativeTimeFormat(undefined, { numeric: "always" });
+const ago = (value: number, unit: Intl.RelativeTimeFormatUnit, format = auto) =>
+  unbreakable(format.format(-value, unit));
+
+test("how long ago never says another day than the line over the message", () => {
+  // 8 AM on Tuesday: 33 hours back is 11 PM on Sunday, two calendar days, which the line gives as a
+  // date. Counted in hours of 24, as before, it rounded to one day: "yesterday".
+  const morning = new Date(2026, 11, 22, 8, 0);
+  const sunday = new Date(morning.getTime() - 33 * 3_600_000);
+  expect(dayHeading(sunday.toISOString(), morning)).toBe(
+    formatDate(sunday, { month: "long", day: "numeric" }),
+  );
+  expect(saidAgo(sunday.toISOString(), morning)).toBe(ago(2, "day"));
+  // 25 hours back is 7 AM on Monday: yesterday in both.
+  const monday = new Date(morning.getTime() - 25 * 3_600_000);
+  expect(dayHeading(monday.toISOString(), morning)).toBe("Yesterday");
+  expect(saidAgo(monday.toISOString(), morning)).toBe(ago(1, "day"));
+  // Under a day still counts hours, even across midnight, where the line says "Yesterday".
+  expect(saidAgo(local(11, 21, 23, 55).toISOString(), now)).toBe(
+    ago(10, "minute"),
+  );
+});
+
+test("how long ago, from now through the minutes and hours to weeks", () => {
+  const before = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  expect(saidAgo(before(59_000), now)).toBe(ago(0, "second"));
+  // A moment ahead of this clock is now too.
+  expect(saidAgo(before(-5_000), now)).toBe(ago(0, "second"));
+  expect(saidAgo(before(60_000), now)).toBe(ago(1, "minute"));
+  // Rounded before the unit is chosen: 59 minutes 40 seconds is an hour.
+  expect(saidAgo(before(3_580_000), now)).toBe(ago(1, "hour"));
+  expect(saidAgo(before(23 * 3_600_000), now)).toBe(ago(23, "hour"));
+  expect(saidAgo(local(11, 15, 12).toISOString(), now)).toBe(
+    ago(1, "week", always),
+  );
+  expect(saidAgo(local(11, 1, 12).toISOString(), now)).toBe(
+    ago(3, "week", always),
+  );
 });

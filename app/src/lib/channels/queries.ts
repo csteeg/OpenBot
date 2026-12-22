@@ -18,13 +18,14 @@ import type {
   Conversation,
   ConversationAudience,
   ConversationImportedFrom,
+  ConversationMessage,
   ConversationMessagePage,
   ConversationSummary,
   ListConversationsMatch,
   LostBot,
 } from "@/lib/api/generated/model";
 import { organizationId } from "@/lib/api/request";
-import { client } from "@/lib/client";
+import { ClientError, client } from "@/lib/client";
 import { keepHeldBusy } from "./held-busy";
 
 /**
@@ -299,29 +300,161 @@ export const MESSAGE_TIMES_PAGE = 100;
  * `createdAt` under the id the thread gives it, as OpenBot Mobile reads it, so the times are joined
  * to the transcript by id. The first page is as many messages as a conversation opens with
  * (`HISTORY_PAGE`); an older one is read only as the person scrolls back to messages it would cover.
+ * What is said later is put onto the first page by {@link readNewMessageTimes}, never by reading
+ * every page again.
+ *
+ * A server that pages for ever ends here: an older page is asked for only when the cursor is one not
+ * asked before, and the page it ended holds a message no page before it did.
  */
 export function messageTimesQueryOptions(channelId: string, botId: string) {
   return infiniteQueryOptions({
     queryKey: channelKeys.messageTimes(channelId, botId),
     initialPageParam: "",
     queryFn: ({ pageParam, signal }): Promise<ConversationMessagePage> =>
-      listConversationMessages(
-        organizationId(),
-        channelId,
-        {
-          botId,
-          limit: MESSAGE_TIMES_PAGE,
-          ...(pageParam ? { cursor: pageParam } : {}),
-        },
-        {
-          signal,
-          fallback:
-            "Couldn't load when this conversation's messages were sent.",
-        },
-      ),
-    getNextPageParam: (page: ConversationMessagePage) =>
-      page.nextCursor ?? undefined,
+      readMessageTimes(channelId, botId, { cursor: pageParam }, signal),
+    getNextPageParam: (
+      page: ConversationMessagePage,
+      pages: ConversationMessagePage[],
+      _param: string,
+      params: string[],
+    ) => {
+      const next = page.nextCursor;
+      if (!next || params.includes(next)) return undefined;
+      const earlier = new Set(
+        pages.slice(0, -1).flatMap((held) => idsOf(held.messages)),
+      );
+      return idsOf(page.messages).some((id) => !earlier.has(id))
+        ? next
+        : undefined;
+    },
   });
+}
+
+/** The ids of a page's messages: none from an answer without its list. */
+function idsOf(messages: readonly ConversationMessage[] | undefined) {
+  return (messages ?? []).map((message) => message.id);
+}
+
+function readMessageTimes(
+  channelId: string,
+  botId: string,
+  { cursor, after }: { cursor?: string; after?: string },
+  signal?: AbortSignal,
+): Promise<ConversationMessagePage> {
+  return listConversationMessages(
+    organizationId(),
+    channelId,
+    {
+      botId,
+      limit: MESSAGE_TIMES_PAGE,
+      ...(cursor ? { cursor } : {}),
+      ...(after ? { after } : {}),
+    },
+    {
+      ...(signal ? { signal } : {}),
+      fallback: "Couldn't load when this conversation's messages were sent.",
+    },
+  );
+}
+
+/** A message in one of these stands as it will stay; any other is still being written, and changes. */
+const SETTLED = new Set(["completed", "failed"]);
+
+/**
+ * What to read what is new after: the newest message held (newest first) below the oldest one still
+ * being written, or the newest when none is; none held, nothing. As OpenBot Mobile asks it
+ * (`newestSettled` in mobile/src/message-pages.ts), so a reply still being written is read again.
+ */
+export function newestSettled(
+  held: readonly ConversationMessage[],
+): string | undefined {
+  let open = -1;
+  held.forEach((message, at) => {
+    if (!SETTLED.has(message.status)) open = at;
+  });
+  return open === -1 ? held[0]?.id : held[open + 1]?.id;
+}
+
+/**
+ * The first page held with what a read with `after` answered put in front, each message once, the
+ * answer's copy first; or nothing, where the first page must be read whole: the answer has a page
+ * after it (more was said than one answer holds), or `after` isn't held. A server that doesn't know
+ * `after` answers its newest page, which holds `after` itself: that page and what was held, as one.
+ * As OpenBot Mobile puts them together (`withNewer` in mobile/src/message-pages.ts).
+ */
+export function withNewerMessages(
+  held: readonly ConversationMessage[],
+  after: string,
+  answer: ConversationMessagePage,
+): readonly ConversationMessage[] | undefined {
+  const newer = answer.messages ?? [];
+  const ignored = newer.some((message) => message.id === after);
+  const from = held.findIndex((message) => message.id === after);
+  if (from < 0 || (answer.nextCursor && !ignored)) return undefined;
+  // Nothing new, and nothing written above `after`: what was held, as it was.
+  if (newer.length === 0 && from === 0) return held;
+  const seen = new Set<string>();
+  const out: ConversationMessage[] = [];
+  for (const message of [...newer, ...(ignored ? held : held.slice(from))]) {
+    if (seen.has(message.id)) continue;
+    seen.add(message.id);
+    out.push(message);
+  }
+  return out;
+}
+
+/**
+ * Bring the times held for a conversation up to date as a turn starts or ends: only what was said
+ * after the newest message that stands as it will stay ({@link newestSettled}) is read, and put onto
+ * the first page. The person's message just sent has its time as soon as the server holds it, and no
+ * older page is read again.
+ *
+ * Where that can't be done, the first page is read whole and the older pages let go, to be read again
+ * as the person scrolls back to them: more was said than one answer holds, the server refused `after`
+ * (400: the message went), or nothing is held to read after. A read that fails otherwise keeps what
+ * is held, as it was; the next turn asks again.
+ */
+export async function readNewMessageTimes(
+  queryClient: QueryClient,
+  channelId: string,
+  botId: string,
+): Promise<void> {
+  const key = channelKeys.messageTimes(channelId, botId);
+  const first =
+    queryClient.getQueryData<InfiniteData<ConversationMessagePage, string>>(key)
+      ?.pages[0];
+  const after = first ? newestSettled(first.messages ?? []) : undefined;
+  if (first && after) {
+    const answer = await readMessageTimes(channelId, botId, { after }).catch(
+      (failure: unknown) => {
+        if (failure instanceof ClientError && failure.status === 400)
+          return null;
+        throw failure;
+      },
+    );
+    const merged = answer
+      ? withNewerMessages(first.messages ?? [], after, answer)
+      : undefined;
+    if (merged) {
+      if (merged !== first.messages)
+        queryClient.setQueryData<InfiniteData<ConversationMessagePage, string>>(
+          key,
+          (held) =>
+            // Read again meanwhile: what was put together no longer meets it.
+            held?.pages[0] === first
+              ? {
+                  ...held,
+                  pages: [
+                    { ...first, messages: [...merged] },
+                    ...held.pages.slice(1),
+                  ],
+                }
+              : held,
+        );
+      return;
+    }
+  }
+  await queryClient.resetQueries({ queryKey: key, exact: true });
 }
 
 /** One page of channels, and where the next one starts. */

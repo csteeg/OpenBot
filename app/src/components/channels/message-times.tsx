@@ -1,4 +1,8 @@
-import { afterPauses, dayAndTime } from "@openbot/shared/message-times";
+import {
+  afterPauses,
+  dayAndTime,
+  saidAgo,
+} from "@openbot/shared/message-times";
 import { formatDateTime } from "@openbot/shared/time-text";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -7,9 +11,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { channelKeys, messageTimesQueryOptions } from "@/lib/channels/queries";
+import {
+  messageTimesQueryOptions,
+  readNewMessageTimes,
+} from "@/lib/channels/queries";
 import { useSharedNow } from "@/lib/elapsed";
-import { relativeTime } from "@/lib/relative-time";
 import { queryClient } from "@/query-client";
 
 /**
@@ -31,19 +37,28 @@ export type MessageTimes = {
 const NO_TIMES: ReadonlyMap<string, string> = new Map();
 
 /**
+ * The most older pages read for one oldest message drawn (`readTo`): a list that holds many messages
+ * the transcript doesn't draw (each step of a long run) may take more than one, but a server whose
+ * pages never reach it isn't asked for ever.
+ */
+export const MAX_PAGES_PER_READ = 10;
+
+/**
  * The times of a conversation with one Bot, joined to its transcript by message id.
  *
  * THE TRANSCRIPT HAS NO TIMES OF ITS OWN. It is the thread as AG-UI carries it, and an AG-UI message
  * has an id, a role and its content, never when it was said. The server's list of the same
  * conversation does (`listConversationMessages` with the Bot, read in `messageTimesQueryOptions`):
  * the messages the thread holds, each under the id the thread gives it, with its `createdAt`. A
- * message the list doesn't hold yet (one still being written, one just sent) has no time and draws
- * none, as on OpenBot Mobile, until the list is read again as the run ends (`busy` going false).
+ * message the list doesn't hold yet (one still being written) has no time and draws none, as on
+ * OpenBot Mobile. As a turn starts (`busy` going true: the person's message is held now) and as it
+ * ends, only what is new is read and put onto what is held (`readNewMessageTimes`).
  *
- * Older pages are read only while the oldest message drawn (`readTo`) is older than every message
- * read so far, and only where the list's oldest page still meets the transcript: a list that holds
- * none of the transcript's messages reads no further, so nothing is read for a transcript it can't
- * give times to.
+ * Older pages are read only while the oldest message drawn (`readTo`) is older than every message of
+ * the transcript read so far, and only where what was read still meets the transcript: a list that
+ * holds none of the transcript's messages reads no further, so nothing is read for a transcript it
+ * can't give times to. An older page that fails isn't asked again until the oldest message drawn
+ * changes, and one oldest message reads {@link MAX_PAGES_PER_READ} pages at the most.
  */
 export function useMessageTimes(
   conversationId: string,
@@ -66,36 +81,84 @@ export function useMessageTimes(
     return found;
   }, [pages]);
 
-  // A turn ended: what it said is in the list now, with its time.
-  const wasBusy = useRef(busy);
+  // A turn started or ended: what was said is in the list now, with its time.
+  const conversation = `${conversationId}\n${botId}`;
+  const seen = useRef({ conversation, busy });
+  const [owed, setOwed] = useState<string | null>(null);
   useEffect(() => {
-    if (wasBusy.current && !busy)
-      void queryClient.invalidateQueries({
-        queryKey: channelKeys.messageTimes(conversationId, botId),
-      });
-    wasBusy.current = busy;
-  }, [busy, conversationId, botId]);
+    const was = seen.current;
+    seen.current = { conversation, busy };
+    // Another conversation opened: its busy says nothing about a turn there starting or ending.
+    if (was.conversation !== conversation) setOwed(null);
+    else if (was.busy !== busy) setOwed(conversation);
+  }, [conversation, busy]);
+  // One read at a time: an older page read beside it would put back the first page as it was.
+  const [reading, setReading] = useState(false);
+  const { isFetching } = times;
+  useEffect(() => {
+    if (owed !== conversation || reading || isFetching) return;
+    setOwed(null);
+    setReading(true);
+    readNewMessageTimes(queryClient, conversationId, botId)
+      .catch(() => undefined)
+      .finally(() => setReading(false));
+  }, [owed, conversation, reading, isFetching, conversationId, botId]);
 
   const [wanted, setWanted] = useState<string | null>(null);
-  const { hasNextPage, isFetching, fetchNextPage } = times;
+  const { hasNextPage, isFetchNextPageError, fetchNextPage } = times;
+  // For which message older pages were last asked, how many, and how many pages were held then.
+  const asked = useRef({ wanted: null as string | null, pages: 0, held: 0 });
   useEffect(() => {
-    if (wanted === null || at.has(wanted) || !hasNextPage || isFetching) return;
+    if (
+      wanted === null ||
+      at.has(wanted) ||
+      !hasNextPage ||
+      isFetching ||
+      reading
+    )
+      return;
+    const held = pages?.length ?? 0;
+    // Asked anew for another message, or once the pages were let go (`readNewMessageTimes`).
+    if (asked.current.wanted !== wanted || held < asked.current.held)
+      asked.current = { wanted, pages: 0, held };
+    // The page asked for this message failed, or enough were read for it.
+    else if (isFetchNextPageError || asked.current.pages >= MAX_PAGES_PER_READ)
+      return;
     const order = new Map(
       messages.map((message, index) => [message.id, index]),
     );
     const wantedAt = order.get(wanted);
-    // The oldest message read that the transcript holds: past it, the transcript reaches further back.
-    const reached = pages
-      ?.at(-1)
-      ?.messages?.findLast((message) => order.has(message.id));
-    const reachedAt = reached ? order.get(reached.id) : undefined;
+    // The oldest message read that the transcript holds, on any page: past it, the transcript reaches further back.
+    let reachedAt: number | undefined;
+    for (const page of pages ?? [])
+      for (const message of page.messages ?? []) {
+        const index = order.get(message.id);
+        if (
+          index !== undefined &&
+          (reachedAt === undefined || index < reachedAt)
+        )
+          reachedAt = index;
+      }
     if (
       wantedAt !== undefined &&
       reachedAt !== undefined &&
       wantedAt < reachedAt
-    )
+    ) {
+      asked.current.pages += 1;
+      asked.current.held = held;
       void fetchNextPage();
-  }, [wanted, at, pages, messages, hasNextPage, isFetching, fetchNextPage]);
+    }
+  }, [
+    wanted,
+    at,
+    pages,
+    messages,
+    hasNextPage,
+    isFetching,
+    isFetchNextPageError,
+    reading,
+    fetchNextPage,
+  ]);
 
   return useMemo(() => ({ at, readTo: setWanted }), [at]);
 }
@@ -125,16 +188,15 @@ function fullTime(iso: string): string {
 }
 
 /**
- * When a message was said, beside the actions under it: "now", "5 minutes ago", "3 weeks ago", kept
- * up to date by the screen's one clock (`useSharedNow`), with the whole date and time in a tooltip on
- * hover or focus, as Claude shows it under a message. A time less than a minute old, or a moment
- * ahead of this clock (a server's clock can run fast), is "now".
+ * When a message was said, beside the actions under it: "now", "5 minutes ago", "yesterday", "3
+ * weeks ago" (`saidAgo`, counting days as the day-and-time line does), kept up to date by the
+ * screen's one clock (`useSharedNow`), with the whole date and time in a tooltip on hover or focus,
+ * as Claude shows it under a message.
  */
 export function MessageTime({ at }: { at: string }) {
   const now = useSharedNow();
-  const said = Date.parse(at);
-  if (Number.isNaN(said)) return null;
-  const words = relativeTime(at, new Date(now - said < 60_000 ? said : now));
+  const words = saidAgo(at, new Date(now));
+  if (!words) return null;
   const full = fullTime(at);
   return (
     <Tooltip>

@@ -9,7 +9,7 @@
  * server kept no time for) gets no line and moves none: the next message with a time is measured
  * from the last one that had a time.
  */
-import { formatDate, formatTime } from "./time-text";
+import { formatDate, formatTime, unbreakable } from "./time-text";
 
 /** Messages this far apart get the day and time over the later one. */
 export const PAUSE_MS = 30 * 60 * 1000;
@@ -33,7 +33,10 @@ export function afterPauses(
   return lines;
 }
 
-/** A day as a heading over what happened on it: "Today", "Yesterday", "November 23rd, 2026". */
+/**
+ * A day as a heading over what happened on it: "Today", "Yesterday", "November 23", and
+ * "November 23, 2025" for a day in another year.
+ */
 export function dayHeading(iso: string | null | undefined, now = new Date()) {
   if (!iso) return "";
   const date = new Date(iso);
@@ -57,6 +60,40 @@ export function dayAndTime(iso: string | null | undefined, now = new Date()) {
     minute: "2-digit",
   });
   return `${day}, ${time}`;
+}
+
+let agoFormat: Intl.RelativeTimeFormat | undefined;
+
+/**
+ * How long ago a message was said, beside it: "now", "5 minutes ago", "3 hours ago", "yesterday",
+ * "4 days ago", "2 weeks ago", or nothing for a time that isn't one. Never on two lines.
+ *
+ * DAYS ARE CALENDAR DAYS, AS IN THE DAY-AND-TIME LINE OVER IT ({@link dayHeading}). Counted in hours
+ * of 24, a message said 33 hours ago, at 1 AM two days back, read "yesterday" while the line over it
+ * gave the date. From a day on, it counts the days the calendar does, and weeks as a number ("1 week
+ * ago", never "last week", which names a calendar week). Under a minute, or a moment ahead of this
+ * clock (a server's clock can run fast), is "now".
+ */
+export function saidAgo(iso: string, now = new Date()): string {
+  const said = Date.parse(iso);
+  if (Number.isNaN(said)) return "";
+  agoFormat ??= new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const elapsed = now.getTime() - said;
+  if (elapsed < 60_000) return unbreakable(agoFormat.format(0, "second"));
+  // The unit after rounding: 59.7 minutes ago is "1 hour ago", not "60 minutes ago".
+  const minutes = Math.round(elapsed / 60_000);
+  if (minutes < 60) return unbreakable(agoFormat.format(-minutes, "minute"));
+  const hours = Math.round(elapsed / 3_600_000);
+  if (hours < 24) return unbreakable(agoFormat.format(-hours, "hour"));
+  // At least a day: 23.6 hours on a day that had 25 can still be the same calendar day.
+  const days = Math.max(dayDifference(new Date(said), now), 1);
+  if (days < 7) return unbreakable(agoFormat.format(-days, "day"));
+  return unbreakable(
+    new Intl.RelativeTimeFormat(undefined, { numeric: "always" }).format(
+      -Math.round(days / 7),
+      "week",
+    ),
+  );
 }
 
 /** Whole calendar days from `date` to `now`, on this device's clock. */

@@ -135,36 +135,34 @@ export function ReplyToolbar({
     }),
     [threadId, messageId],
   );
-  /* The SDK's styles apply inside `data-copilotkit`, as they do around its own messages. */
-  const toolbar = (
-    <div data-copilotkit="" style={{ display: "contents" }}>
-      <CopilotChatAssistantMessage.Toolbar
-        // As wide as its buttons, with the time beside it rather than at the far end of the row.
-        {...(at !== undefined ? { style: { width: "auto" } } : {})}
-      >
-        <div className="cpk:flex cpk:w-full cpk:items-center cpk:gap-1">
-          <ResultCopyButton onClick={() => copyText(text)} />
-        </div>
-      </CopilotChatAssistantMessage.Toolbar>
-    </div>
-  );
+  const time = at === undefined ? null : <MessageTime at={at} />;
+  /*
+   * THE TIME IS BESIDE THE SDK'S TOOLBAR, NOT IN IT. Inside `data-copilotkit` the SDK sets its own
+   * palette, and the app's muted text came out a lighter grey than the same token everywhere else
+   * (oklch 0.556 for 0.46 in light), a different colour from the day line above the message. Out
+   * here it is the app's own token (message-times-layout.test.tsx).
+   *
+   * The same elements with a time and without: the time arrives once the turn's messages are read
+   * back, and Copy, drawn anew then, would lose the keyboard's focus and its "Copied"
+   * (message-times.test.tsx).
+   */
   return (
     <ResultContext.Provider value={result}>
-      {at === undefined ? (
-        toolbar
-      ) : (
-        /*
-         * THE TIME IS BESIDE THE SDK'S TOOLBAR, NOT IN IT. Inside `data-copilotkit` the SDK sets its
-         * own palette, and the app's muted text came out a lighter grey than the same token
-         * everywhere else (oklch 0.556 for 0.46 in light), a different colour from the day line
-         * above the message. Out here it is the app's own token (message-times-layout.test.tsx).
-         */
-        <div className="flex items-center gap-1">
-          {ownMessage ? <MessageTime at={at} /> : null}
-          {toolbar}
-          {ownMessage ? null : <MessageTime at={at} />}
+      <div className="flex items-center gap-1">
+        {ownMessage ? time : null}
+        {/* The SDK's styles apply inside `data-copilotkit`, as they do around its own messages. */}
+        <div data-copilotkit="" style={{ display: "contents" }}>
+          <CopilotChatAssistantMessage.Toolbar
+            // As wide as its buttons, with the time beside it rather than at the far end of the row.
+            {...(at !== undefined ? { style: { width: "auto" } } : {})}
+          >
+            <div className="cpk:flex cpk:w-full cpk:items-center cpk:gap-1">
+              <ResultCopyButton onClick={() => copyText(text)} />
+            </div>
+          </CopilotChatAssistantMessage.Toolbar>
         </div>
-      )}
+        {ownMessage ? null : time}
+      </div>
     </ResultContext.Provider>
   );
 }

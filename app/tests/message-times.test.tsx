@@ -4,6 +4,7 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  setSystemTime,
   test,
 } from "bun:test";
 import type { Message } from "@ag-ui/core";
@@ -11,13 +12,22 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { PAUSE_MS } from "@openbot/shared/message-times";
 import { formatDateTime } from "@openbot/shared/time-text";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import { useEffect } from "react";
 import { ChatTranscript } from "@/components/channels/chat-transcript";
 import {
+  MAX_PAGES_PER_READ,
   type MessageTimes,
   useMessageTimes,
 } from "@/components/channels/message-times";
+import { attachmentUrl } from "@/lib/channels/attachments";
+import { useSharedNow } from "@/lib/elapsed";
 import { queryClient } from "@/query-client";
 import { conversationPath } from "./conversations-api";
 import { settleReactWork } from "./settle-react-work";
@@ -31,10 +41,12 @@ import { settleReactWork } from "./settle-react-work";
  * hook reads the list through the generated client, and the transcript draws a time beside the
  * actions under each message and a day-and-time line over the first message and each one after a
  * pause (shared/message-times.ts). The server here answers at the API's address, newest first,
- * paged with `limit` and `cursor`, as OpenBot's does.
+ * paged with `limit` and `cursor`, and only what was said after a message with `after` (400 for one
+ * it doesn't hold), as OpenBot's does.
  */
 
 const CHANNEL = "conv-times";
+const OTHER_CHANNEL = "conv-times-other";
 const BOT = "general-assistant";
 
 type Listed = {
@@ -47,17 +59,35 @@ type Listed = {
   createdAt: string | null;
 };
 
-/** What the server's list holds, oldest first. */
+/** What the server's list holds, oldest first: of {@link CHANNEL}, and of {@link OTHER_CHANNEL}. */
 let listed: Listed[] = [];
-/** Each read of the list, as asked. */
+let listedElsewhere: Listed[] = [];
+/** Each read of the list, as asked, and of which conversation. */
 let asked: URLSearchParams[] = [];
+let askedOf: string[] = [];
+/** How the server answers a read of an older page (`cursor`), where a test makes it misbehave. */
+let olderPage: ((cursor: string) => Response) | null = null;
 let originalFetch: typeof fetch;
 
-function answer(url: URL): Response {
+function answer(url: URL, held: readonly Listed[]): Response {
   asked.push(url.searchParams);
   const limit = Number(url.searchParams.get("limit") ?? "50");
-  const newestFirst = [...listed].reverse();
+  const newestFirst = [...held].reverse();
+  const after = url.searchParams.get("after");
+  if (after !== null) {
+    const end = newestFirst.findIndex((message) => message.id === after);
+    if (end < 0)
+      return Response.json(
+        { error: "That message isn't in this conversation." },
+        { status: 400 },
+      );
+    return Response.json({
+      messages: newestFirst.slice(0, Math.min(end, limit)),
+      nextCursor: end > limit ? btoa(String(limit)) : null,
+    });
+  }
   const cursor = url.searchParams.get("cursor");
+  if (cursor !== null && olderPage) return olderPage(cursor);
   const from = cursor === null ? 0 : Number(atob(cursor));
   const page = newestFirst.slice(from, from + limit);
   const next =
@@ -70,8 +100,14 @@ beforeAll(() => {
   originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
     const url = new URL(String(input), "http://localhost");
-    if (url.pathname === conversationPath(CHANNEL, "/messages"))
-      return answer(url);
+    for (const [channel, held] of [
+      [CHANNEL, listed],
+      [OTHER_CHANNEL, listedElsewhere],
+    ] as const)
+      if (url.pathname === conversationPath(channel, "/messages")) {
+        askedOf.push(channel);
+        return answer(url, held);
+      }
     return Response.json({ error: "Not found" }, { status: 404 });
   }) as typeof fetch;
 });
@@ -79,6 +115,9 @@ beforeAll(() => {
 beforeEach(() => {
   queryClient.clear();
   asked = [];
+  askedOf = [];
+  olderPage = null;
+  listedElsewhere = [];
 });
 
 afterEach(() => {
@@ -93,22 +132,24 @@ afterAll(async () => {
 
 /** The conversation as its screen draws it: the transcript, and the times its hook reads for it. */
 function Conversation({
+  channel = CHANNEL,
   messages,
   busy = false,
   onTimes,
 }: {
+  channel?: string;
   messages: Message[];
   busy?: boolean;
   onTimes?: (times: MessageTimes) => void;
 }) {
-  const times = useMessageTimes(CHANNEL, BOT, messages, busy);
+  const times = useMessageTimes(channel, BOT, messages, busy);
   useEffect(() => {
     onTimes?.(times);
   }, [times, onTimes]);
   return (
     <ChatTranscript
       busy={busy}
-      conversationId={CHANNEL}
+      conversationId={channel}
       messages={messages}
       restoring={false}
       times={times}
@@ -210,7 +251,7 @@ test("each message shows when it was said, and a pause gets the day and time ove
 
   // The time is reached by Tab, and says the whole date and time to a screen reader.
   const time = view.container.querySelector(
-    '[data-slot="message-time"]',
+    '[data-reply-actions] [data-slot="message-time"]',
   ) as HTMLElement;
   expect(time.tagName).toBe("TIME");
   expect(time.tabIndex).toBe(0);
@@ -228,87 +269,379 @@ test("each message shows when it was said, and a pause gets the day and time ove
   expect(asked[0]?.get("cursor")).toBeNull();
 });
 
-test("a turn's reply gets its time once the turn ends and the list is read again", async () => {
+const NOW_WORDS = new Intl.RelativeTimeFormat(undefined, {
+  numeric: "auto",
+}).format(0, "second");
+
+test("the person's message gets its time as the turn starts, the reply as it ends, reading only what is new", async () => {
   listed = [
     person("u1", "What's on today?", ago(PAUSE_MS * 2)),
     bot("a1", "Two meetings.", ago(PAUSE_MS * 2 - 10_000)),
   ];
-  const turn: Message[] = [
-    ...thread(listed),
-    { id: "u2", role: "user", content: "And tomorrow?" },
-    { id: "a2", role: "assistant", content: "One meeting." },
-  ];
-  const view = render(draw({ messages: turn, busy: true }));
+  const before = thread(listed);
+  const view = render(draw({ messages: before }));
   await waitFor(() =>
     expect(timesIn(view.container, '[data-slot="own-message-copy"]')).toEqual([
       ago(PAUSE_MS * 2),
     ]),
   );
-  // The turn's messages have no time while it goes, and draw no line.
-  expect(timesIn(view.container, "[data-day-line]")).toEqual([
-    ago(PAUSE_MS * 2),
-  ]);
   expect(asked).toHaveLength(1);
 
-  // The server keeps the turn; the run ends.
-  listed = [
-    ...listed,
-    person("u2", "And tomorrow?", ago(60_000)),
-    bot("a2", "One meeting.", ago(30_000)),
+  // The person sends; the server holds their message as the turn starts.
+  listed = [...listed, person("u2", "And tomorrow?", ago(60_000))];
+  const sent: Message[] = [
+    ...before,
+    { id: "u2", role: "user", content: "And tomorrow?" },
   ];
-  view.rerender(draw({ messages: turn, busy: false }));
+  view.rerender(draw({ messages: sent, busy: true }));
+  // Their message has its time and, after the pause, its day line, while the Bot is still at work.
+  await waitFor(() =>
+    expect(timesIn(view.container, "[data-day-line]")).toEqual([
+      ago(PAUSE_MS * 2),
+      ago(60_000),
+    ]),
+  );
+  expect(timesIn(view.container, '[data-slot="own-message-copy"]')).toEqual([
+    ago(PAUSE_MS * 2),
+    ago(60_000),
+  ]);
+  // Only what was said after the newest message held was asked for, not the first page again.
+  expect(asked).toHaveLength(2);
+  expect(asked[1]?.get("after")).toBe("a1");
+  expect(asked[1]?.get("cursor")).toBeNull();
+
+  // The reply streams in: not in the list yet, no time, and nothing is read for it.
+  const answered: Message[] = [
+    ...sent,
+    { id: "a2", role: "assistant", content: "One meeting." },
+  ];
+  view.rerender(draw({ messages: answered, busy: true }));
+  await settleReactWork();
+  expect(asked).toHaveLength(2);
+
+  // The server keeps the reply; the run ends.
+  listed = [...listed, bot("a2", "One meeting.", ago(30_000))];
+  view.rerender(draw({ messages: answered, busy: false }));
   await waitFor(() =>
     expect(timesIn(view.container, "[data-reply-actions]")).toContain(
       ago(30_000),
     ),
   );
-  // Asked again once, as the turn ended; and the person's message, after the pause, gets its line.
-  expect(asked).toHaveLength(2);
-  expect(timesIn(view.container, "[data-day-line]")).toEqual([
-    ago(PAUSE_MS * 2),
-    ago(60_000),
-  ]);
+  expect(asked).toHaveLength(3);
+  expect(asked[2]?.get("after")).toBe("u2");
   // Said less than a minute ago: "now", not a count of seconds that would go stale.
   const newest = view.container.querySelectorAll(
     '[data-reply-actions] [data-slot="message-time"] [aria-hidden]',
   );
-  expect(newest[newest.length - 1]?.textContent).toBe(
-    new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(
-      0,
-      "second",
-    ),
-  );
+  expect(newest[newest.length - 1]?.textContent).toBe(NOW_WORDS);
 });
 
-test("older times are read only for older messages the transcript draws", async () => {
-  // A long conversation: more messages than a page of times.
-  listed = Array.from({ length: 150 }, (_, index) =>
-    index % 2 === 0
-      ? person(`m${index}`, `Question ${index}`, ago((150 - index) * 60_000))
-      : bot(`m${index}`, `Answer ${index}`, ago((150 - index) * 60_000)),
+test("a message read after that went (400) reads the first page whole", async () => {
+  listed = [
+    person("u1", "Hello", ago(10 * 60_000)),
+    bot("a1", "Hi", ago(9 * 60_000)),
+  ];
+  const view = render(draw({ messages: thread(listed) }));
+  await waitFor(() => expect(asked).toHaveLength(1));
+  await settleReactWork();
+
+  // The Bot's reply was deleted; the person asks again.
+  listed = [
+    person("u1", "Hello", ago(10 * 60_000)),
+    person("u2", "Still there?", ago(60_000)),
+  ];
+  view.rerender(draw({ messages: thread(listed), busy: true }));
+  await waitFor(() =>
+    expect(timesIn(view.container, '[data-slot="own-message-copy"]')).toEqual([
+      ago(10 * 60_000),
+      ago(60_000),
+    ]),
   );
+  expect(asked.map((read) => read.get("after"))).toEqual([null, "a1", null]);
+  expect(asked[2]?.get("cursor")).toBeNull();
+});
+
+test("Copy keeps the keyboard's focus as the reply's time arrives", async () => {
+  listed = [person("u1", "Hello", ago(10 * 60_000))];
+  const turn: Message[] = [
+    ...thread(listed),
+    { id: "a1", role: "assistant", content: "Hi" },
+  ];
+  const view = render(draw({ messages: turn, busy: true }));
+  await waitFor(() => expect(asked).toHaveLength(1));
+  view.rerender(draw({ messages: turn, busy: false }));
+  await waitFor(() => expect(asked).toHaveLength(2));
+  await settleReactWork();
+  const copy = view.container.querySelector(
+    "[data-reply-actions] button",
+  ) as HTMLButtonElement;
+  expect(view.container.querySelector("[data-reply-actions] time")).toBeNull();
+  act(() => copy.focus());
+  expect(document.activeElement).toBe(copy);
+
+  // The server keeps the reply; the person's next message starts a turn, whose read brings the
+  // reply's time, drawn beside Copy.
+  listed = [
+    ...listed,
+    bot("a1", "Hi", ago(30_000)),
+    person("u2", "Thanks", ago(10_000)),
+  ];
+  view.rerender(
+    draw({
+      messages: [...turn, { id: "u2", role: "user", content: "Thanks" }],
+      busy: true,
+    }),
+  );
+  await waitFor(() =>
+    expect(timesIn(view.container, "[data-reply-actions]")).toEqual([
+      ago(30_000),
+    ]),
+  );
+  // The same button, still focused: not drawn anew.
+  expect(copy.isConnected).toBe(true);
+  expect(document.activeElement).toBe(copy);
+});
+
+test("going back to another conversation while one is busy reads nothing more of either", async () => {
+  listed = [person("u1", "Hello", ago(60_000))];
+  listedElsewhere = [person("o1", "Elsewhere", ago(60_000))];
+  const elsewhere = () =>
+    draw({
+      channel: OTHER_CHANNEL,
+      messages: thread(listedElsewhere),
+      busy: false,
+    });
+  const view = render(elsewhere());
+  await waitFor(() => expect(asked).toHaveLength(1));
+  view.rerender(draw({ messages: thread(listed), busy: true }));
+  await waitFor(() => expect(asked).toHaveLength(2));
+  await settleReactWork();
+  view.rerender(elsewhere());
+  await waitFor(() =>
+    expect(timesIn(view.container, '[data-slot="own-message-copy"]')).toEqual([
+      ago(60_000),
+    ]),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await settleReactWork();
+  // Each conversation read as it opened, and no more: leaving a busy one is no turn ending in the other.
+  expect(askedOf).toEqual([OTHER_CHANNEL, CHANNEL, OTHER_CHANNEL]);
+  expect(asked.map((read) => read.get("after"))).toEqual([null, null, null]);
+});
+
+/*
+ * happy-dom lays nothing out, so the reader's place is stated rather than measured: near the top,
+ * where the transcript draws the page of rows above as it does when a person scrolls back, until
+ * that page is drawn and has pushed them down (transcript-pages.test.tsx).
+ */
+function scrollBack(container: HTMLElement) {
+  const viewport = container.querySelector(
+    '[data-slot="message-scroller-viewport"]',
+  ) as HTMLElement;
+  const rows = () => container.querySelectorAll("[data-message-id]").length;
+  const drawn = rows();
+  Object.defineProperty(viewport, "scrollHeight", {
+    configurable: true,
+    value: 5000,
+  });
+  Object.defineProperty(viewport, "scrollTop", {
+    configurable: true,
+    get: () => (rows() > drawn ? 3000 : 100),
+  });
+  fireEvent.scroll(viewport);
+}
+
+/** A document the person sent with no words: a row of its own, `<id>:attachments`. */
+const sentFile = (id: string): Message => ({
+  id,
+  role: "user",
+  content: [
+    {
+      type: "document",
+      source: { type: "url", value: attachmentUrl(`att-${id}`) },
+      metadata: { attachmentId: `att-${id}`, filename: "minutes.pdf" },
+    },
+  ],
+});
+
+/**
+ * Sixty messages, m0 the oldest, m20 a file the person sent with no words, and four steps of the
+ * Bot's before each, which the server's list holds and the transcript doesn't draw: a page of times
+ * covers twenty messages. Between m39 and m40, a long run of steps: a whole page with none of the
+ * transcript's messages.
+ */
+function longConversation(): { messages: Message[]; rows: Listed[] } {
+  const rows: Listed[] = [];
+  const messages: Message[] = [];
+  let minutesAgo = 500;
+  const said = () => {
+    minutesAgo -= 1;
+    return ago(minutesAgo * 60_000);
+  };
+  for (let index = 0; index < 60; index += 1) {
+    if (index === 40)
+      for (let step = 0; step < 100; step += 1)
+        rows.push(bot(`run-${step}`, `Run step ${step}`, said()));
+    for (let step = 0; step < 4; step += 1)
+      rows.push(bot(`m${index}-step${step}`, `Step ${step}`, said()));
+    const id = `m${index}`;
+    const row =
+      index % 2 === 0
+        ? person(id, `Question ${index}`, said())
+        : bot(id, `Answer ${index}`, said());
+    rows.push(row);
+    messages.push(...(index === 20 ? [sentFile(id)] : thread([row])));
+  }
+  return { messages, rows };
+}
+
+const dayLineOver = (container: HTMLElement, rowId: string) =>
+  container
+    .querySelector(`[data-message-id="${rowId}"] [data-day-line] time`)
+    ?.getAttribute("datetime");
+
+test("scrolling back to older messages reads their times, past a page that holds none of them", async () => {
+  const { messages, rows } = longConversation();
+  listed = rows;
   let times: MessageTimes | undefined;
   const view = render(
     draw({
-      messages: thread(listed),
+      messages,
       onTimes: (now) => {
         times = now;
       },
     }),
   );
-  await waitFor(() => expect(times?.at.size).toBe(100));
-  // The transcript opens at its newest rows, all within the first page: nothing older is read.
+  // The transcript opens at its newest twenty messages, m40 to m59, which the first page covers.
+  await waitFor(() => expect(times?.at.has("m40")).toBe(true));
   await settleReactWork();
   expect(asked).toHaveLength(1);
+  expect(times?.at.has("m39")).toBe(false);
 
-  // Scrolled back to the oldest message, its page of times is read, and only then.
-  act(() => times?.readTo("m0"));
-  await waitFor(() =>
-    expect(times?.at.get("m0")).toBe(listed[0]?.createdAt as string),
+  // Scrolled back, the transcript draws m20 (a file, a row of its own) to m39, and their times are
+  // read: past the page of the run, which holds none of them, to the page that holds them.
+  act(() => scrollBack(view.container));
+  await waitFor(
+    () =>
+      expect(dayLineOver(view.container, "m20:attachments")).toBe(
+        rows.find((row) => row.id === "m20")?.createdAt,
+      ),
+    { timeout: 5_000 },
   );
-  expect(asked).toHaveLength(2);
-  expect(asked[1]?.get("cursor")).not.toBeNull();
-  view.unmount();
+  expect(asked).toHaveLength(3);
+  expect(asked.slice(1).every((read) => read.get("cursor") !== null)).toBe(
+    true,
+  );
+  await settleReactWork();
+  expect(asked).toHaveLength(3);
+}, 20_000);
+
+test("an older page that fails isn't asked for again until the person scrolls further back", async () => {
+  const { messages, rows } = longConversation();
+  listed = rows;
+  olderPage = () =>
+    Response.json({ error: "Something went wrong." }, { status: 500 });
+  const view = render(draw({ messages }));
+  await waitFor(() => expect(asked).toHaveLength(1));
+  await settleReactWork();
+
+  act(() => scrollBack(view.container));
+  const olderReads = () => asked.filter((read) => read.get("cursor")).length;
+  await waitFor(() => expect(olderReads()).toBeGreaterThan(0));
+  // Its one retry, then nothing more: the reads stop, however long it is left.
+  await waitFor(
+    () =>
+      expect(
+        queryClient.isFetching({ queryKey: ["channels", "message-times"] }),
+      ).toBe(0),
+    { timeout: 5_000 },
+  );
+  const failed = olderReads();
+  expect(failed).toBeLessThanOrEqual(2);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await settleReactWork();
+  expect(olderReads()).toBe(failed);
+
+  // The server answers again; scrolled further back, the older pages are read.
+  olderPage = null;
+  act(() => scrollBack(view.container));
+  await waitFor(
+    () =>
+      expect(dayLineOver(view.container, "m0")).toBe(
+        rows.find((row) => row.id === "m0")?.createdAt,
+      ),
+    { timeout: 5_000 },
+  );
+}, 20_000);
+
+test("a server whose older pages never end is asked a bounded number of times", async () => {
+  const servers: Record<string, (cursor: string) => Response> = {
+    // The same cursor again: no page after it is asked for.
+    "repeats its cursor": (cursor) =>
+      Response.json({
+        messages: [bot(`again-${cursor}`, "Again", ago(DAY))],
+        nextCursor: cursor,
+      }),
+    // A new cursor each time, and the same page: a page with nothing new ends the reading.
+    "repeats its page": (cursor) =>
+      Response.json({
+        messages: [bot("same", "Same", ago(DAY))],
+        nextCursor: `${cursor}+`,
+      }),
+    // A new page each time, of messages the transcript doesn't draw: the cap ends it.
+    "never ends": (cursor) =>
+      Response.json({
+        messages: [bot(`new-${cursor}`, "New", ago(DAY))],
+        nextCursor: `${cursor}+`,
+      }),
+  };
+  const bounds: Record<string, number> = {
+    "repeats its cursor": 1,
+    "repeats its page": 2,
+    "never ends": MAX_PAGES_PER_READ,
+  };
+  for (const [name, server] of Object.entries(servers)) {
+    queryClient.clear();
+    asked = [];
+    const { messages, rows } = longConversation();
+    listed = rows;
+    olderPage = server;
+    const view = render(draw({ messages }));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await settleReactWork();
+    act(() => scrollBack(view.container));
+    // Up to ten reads one after another: more than the default second on a busy machine.
+    await waitFor(
+      () =>
+        expect(asked.filter((read) => read.get("cursor")).length).toBe(
+          bounds[name] as number,
+        ),
+      { timeout: 5_000 },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settleReactWork();
+    expect({
+      name,
+      reads: asked.filter((read) => read.get("cursor")).length,
+    }).toEqual({ name, reads: bounds[name] as number });
+    view.unmount();
+  }
+}, 30_000);
+
+test("the screen's clock, left a long while, reads the time anew for the first row drawn", () => {
+  const drawnAt: number[] = [];
+  function Clock() {
+    drawnAt.push(useSharedNow());
+    return null;
+  }
+  const later = Date.now() + 10 * 60_000;
+  setSystemTime(new Date(later));
+  try {
+    render(<Clock />);
+    expect(drawnAt[0]).toBeGreaterThanOrEqual(later);
+  } finally {
+    setSystemTime();
+  }
 });
 
 test("a list that holds none of the transcript's messages reads no further", async () => {

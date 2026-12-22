@@ -4157,6 +4157,37 @@ export function ChatTranscript({
     if (oldestDrawnMessage !== undefined) readTimesTo?.(oldestDrawnMessage);
   }, [oldestDrawnMessage, readTimesTo]);
   /*
+   * The day and time over the first message and over each one said after a pause, as OpenBot Mobile
+   * draws them (shared/message-times.ts): measured between the rows that are messages of their own,
+   * the person's (their words, or their files) and the Bot's words, by when each was said. A row
+   * folded into a turn's line, a step, a card, or a message with no time yet moves nothing.
+   *
+   * Worked out again only when those rows or the times change: `items` is new on every render (see
+   * above), and a reply streaming in draws many times a second without adding a row.
+   */
+  const timeAt = times?.at;
+  const dayLineRows = timeAt
+    ? items
+        .filter(
+          (item) =>
+            (item.kind === "text" || item.kind === "attachments") &&
+            !taskWork.folds.inside.has(item.id) &&
+            !taskWork.folds.at.has(item.id),
+        )
+        .map((item) => item.id)
+        .join("\n")
+    : "";
+  const dayLines = useMemo(
+    () =>
+      timeAt && dayLineRows
+        ? dayLinesOf(
+            dayLineRows.split("\n").map((id) => ({ id })),
+            (rowId) => timeAt.get(personMessageOf(rowId)),
+          )
+        : NO_DAY_LINES,
+    [dayLineRows, timeAt],
+  );
+  /*
    * EVERY ROW HELD IS DRAWN BEFORE AN OLDER PAGE IS READ. Near the top with rows held and not drawn,
    * the page before is drawn; near the top with every row held drawn and older messages still to
    * come, the next older page is read (`older`), and drawn here as it arrives, a page of rows at a
@@ -4570,24 +4601,6 @@ export function ChatTranscript({
   const fallbackAbove = placedAbove(items, modelFallbacks);
   // Where each run's note of parts that didn't load is said: the same way, above what came next.
   const partsAbove = placedAbove(items, partsNotLoaded);
-  /*
-   * The day and time over the first message and over each one said after a pause, as OpenBot Mobile
-   * draws them (shared/message-times.ts): measured between the rows that are messages of their own,
-   * the person's (their words, or their files) and the Bot's words, by when each was said. A row
-   * folded into a turn's line, a step, a card, or a message with no time yet moves nothing.
-   */
-  const timeAt = times?.at;
-  const dayLines = timeAt
-    ? dayLinesOf(
-        items.filter(
-          (item) =>
-            (item.kind === "text" || item.kind === "attachments") &&
-            !taskWork.folds.inside.has(item.id) &&
-            !taskWork.folds.at.has(item.id),
-        ),
-        (rowId) => timeAt.get(personMessageOf(rowId)),
-      )
-    : NO_DAY_LINES;
 
   const rowContent = (
     item: TranscriptItem,
