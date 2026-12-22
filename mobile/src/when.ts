@@ -1,6 +1,12 @@
 import { formatDate, formatTime, sayMoment } from "./shared-copy/tool-name";
 
 /**
+ * The day heading and the day and time over a pause are the web app's own (shared/message-times.ts),
+ * so a conversation marks its pauses in the same words on the phone and on the web.
+ */
+export { dayAndTime, dayHeading } from "./shared-copy/tool-name";
+
+/**
  * Times as a list shows them: a time today, "Yesterday", a weekday this week, else a date. Read
  * in the phone's own locale. It imports nothing that needs a phone, so it can be tested.
  */
@@ -23,21 +29,6 @@ export function shortWhen(iso: string | null | undefined, now = new Date()) {
   });
 }
 
-/** A day as a heading over what happened on it: "Today", "Yesterday", "November 23rd, 2026". */
-export function dayHeading(iso: string | null | undefined, now = new Date()) {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const days = dayDifference(date, now);
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
-  return formatDate(date, {
-    month: "long",
-    day: "numeric",
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
-}
-
 /** Only the time of day: "5:54 PM". Under a heading that already says the day. */
 export function timeOfDay(iso: string | null | undefined) {
   if (!iso) return "";
@@ -47,17 +38,6 @@ export function timeOfDay(iso: string | null | undefined) {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-/** The day and time over messages sent after a pause: "Today, 11:45 AM". */
-export function dayAndTime(iso: string | null | undefined, now = new Date()) {
-  const day = dayHeading(iso, now);
-  if (!day || !iso) return day;
-  const time = formatTime(iso, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  return `${day}, ${time}`;
 }
 
 /**

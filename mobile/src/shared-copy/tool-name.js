@@ -1,5 +1,5 @@
 /**
- * Written by scripts/generate-mobile-shared.ts from shared/tool-name.ts, shared/app-name.ts, shared/event-name.ts, shared/research.ts, shared/connect-prompt.ts, shared/live-check-in.ts, shared/chief-of-staff-schedule.ts, shared/proactivity-look-words.ts, shared/person-time-zone.ts, shared/scheduled-time.ts, shared/openbot-notes.ts, shared/time-text.ts, shared/bot-looking.ts, shared/paused-look.ts and shared/desktop-step.ts. Do not edit: change shared/ and run
+ * Written by scripts/generate-mobile-shared.ts from shared/tool-name.ts, shared/app-name.ts, shared/event-name.ts, shared/research.ts, shared/connect-prompt.ts, shared/live-check-in.ts, shared/chief-of-staff-schedule.ts, shared/proactivity-look-words.ts, shared/person-time-zone.ts, shared/scheduled-time.ts, shared/openbot-notes.ts, shared/time-text.ts, shared/bot-looking.ts, shared/paused-look.ts, shared/desktop-step.ts and shared/message-times.ts. Do not edit: change shared/ and run
  * `bun run mobile:shared`.
  */
 var __defProp = Object.defineProperty;
@@ -11158,6 +11158,51 @@ function activityLookRun(look) {
     pausedRunId: look.outcome.pausedRunId ?? null
   };
 }
+var PAUSE_MS = 30 * 60 * 1000;
+function afterPauses(times) {
+  const lines = new Set;
+  let previous;
+  times.forEach((iso, index) => {
+    const at = iso ? Date.parse(iso) : Number.NaN;
+    if (Number.isNaN(at))
+      return;
+    if (previous === undefined || at - previous > PAUSE_MS)
+      lines.add(index);
+    previous = at;
+  });
+  return lines;
+}
+function dayHeading(iso, now = new Date) {
+  if (!iso)
+    return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime()))
+    return "";
+  const days = dayDifference(date, now);
+  if (days === 0)
+    return "Today";
+  if (days === 1)
+    return "Yesterday";
+  return formatDate(date, {
+    month: "long",
+    day: "numeric",
+    ...date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }
+  });
+}
+function dayAndTime(iso, now = new Date) {
+  const day = dayHeading(iso, now);
+  if (!day || !iso)
+    return day;
+  const time = formatTime(iso, {
+    hour: "numeric",
+    minute: "2-digit"
+  });
+  return `${day}, ${time}`;
+}
+function dayDifference(date, now) {
+  const start = (value) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  return Math.round((start(now) - start(date)) / 86400000);
+}
 export {
   CHIEF_OF_STAFF_DEFAULT,
   CHIEF_OF_STAFF_DEFAULT_WORDS,
@@ -11165,10 +11210,13 @@ export {
   CHIEF_OF_STAFF_WHAT_IT_IS,
   SHOW_APP_ACCESS_TOOL,
   activityLookRun,
+  afterPauses,
   appName,
   approvalPhrase,
   botLookingBadge,
   botLookingState,
+  dayAndTime,
+  dayHeading,
   desktopStepEnding,
   deviceTimeZone,
   deviceZoneDiffers,

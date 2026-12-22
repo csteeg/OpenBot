@@ -170,7 +170,7 @@ import { connectAiRouteFor } from "../src/setup";
 import { useShareDetails } from "../src/share-details";
 import { opensAs, useSharedOffered } from "../src/shared-conversation/offered";
 import { SharedConversation } from "../src/shared-conversation/shared-conversation";
-import { readLiveCheckIn } from "../src/shared-copy/tool-name";
+import { afterPauses, readLiveCheckIn } from "../src/shared-copy/tool-name";
 import { shownMessages } from "../src/shown-messages";
 import { originLine, sentFrom } from "../src/turn-origin-line";
 import { useBrowserWaits } from "../src/use-browser-wait";
@@ -236,8 +236,6 @@ function TaskSentFrom({ taskId }: { taskId: string }) {
  */
 const SideSafe = withUniwind(SafeAreaView);
 
-/** Messages this far apart get the day and time over the later one. */
-const PAUSE_MS = 30 * 60 * 1000;
 /** The newest messages, read when the conversation opens and again each time it moves: several screens of a chat. */
 const NEWEST_PAGE = 50;
 /** The older messages read each time the person scrolls up to the oldest one drawn. */
@@ -347,17 +345,16 @@ function stepsOf(message: ConversationMessage): ConversationMessage[] | null {
  */
 function rowsOf(read: readonly ConversationMessage[]): Item[] {
   const out: Item[] = [];
-  let previous = 0;
+  // The day and time after a pause, the web app's rule (shared/message-times.ts), read oldest first.
+  const lines = afterPauses(read.map((message) => message.createdAt).reverse());
   for (let index = read.length - 1; index >= 0; index -= 1) {
     const message = read[index] as ConversationMessage;
-    const at = message.createdAt ? Date.parse(message.createdAt) : Number.NaN;
-    if (!Number.isNaN(at) && (out.length === 0 || at - previous > PAUSE_MS))
+    if (lines.has(read.length - 1 - index))
       out.push({
         kind: "day",
         key: `day:${message.id}`,
         label: dayAndTime(message.createdAt),
       });
-    if (!Number.isNaN(at)) previous = at;
     const steps = stepsOf(message);
     const last = out[out.length - 1];
     if (steps && last?.kind === "steps") last.steps.push(...steps);

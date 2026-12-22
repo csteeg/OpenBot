@@ -34,6 +34,8 @@
  *   card title and body are the web's. The phone named the rest from a copy of its own, which read a share to
  *   another person's Bot as "share private information on handoff:1Mt7…" over "Audience", "Recipients" and
  *   "Preview" (dogfooding, 18 Dec 2026).
+ *   And `afterPauses`, `dayAndTime` and `dayHeading` (shared/message-times.ts), the one rule for where a
+ *   conversation's day-and-time lines go and what they say, so the phone marks a pause where the web app does.
  * - ai-providers.ts and ai-provider-brands.ts: shared/ai-providers.ts and shared/ai-provider-brands.ts, word for
  *   word under a header. Both import nothing, so they are copied rather than bundled, and the phone lists the
  *   same rows first, presets, AWS Regions, names and marks as the web app and OpenBot Desktop.
@@ -66,7 +68,7 @@ const out = join(root, "mobile", "src", "shared-copy");
 const entry = join(out, ".entry.ts");
 
 const TOOL_NAME_HEADER = `/**
- * Written by scripts/generate-mobile-shared.ts from shared/tool-name.ts, shared/app-name.ts, shared/event-name.ts, shared/research.ts, shared/connect-prompt.ts, shared/live-check-in.ts, shared/chief-of-staff-schedule.ts, shared/proactivity-look-words.ts, shared/person-time-zone.ts, shared/scheduled-time.ts, shared/openbot-notes.ts, shared/time-text.ts, shared/bot-looking.ts, shared/paused-look.ts and shared/desktop-step.ts. Do not edit: change shared/ and run
+ * Written by scripts/generate-mobile-shared.ts from shared/tool-name.ts, shared/app-name.ts, shared/event-name.ts, shared/research.ts, shared/connect-prompt.ts, shared/live-check-in.ts, shared/chief-of-staff-schedule.ts, shared/proactivity-look-words.ts, shared/person-time-zone.ts, shared/scheduled-time.ts, shared/openbot-notes.ts, shared/time-text.ts, shared/bot-looking.ts, shared/paused-look.ts, shared/desktop-step.ts and shared/message-times.ts. Do not edit: change shared/ and run
  * \`bun run mobile:shared\`.
  */
 `;
@@ -137,6 +139,7 @@ async function writeToolName() {
       'export { formatDate, formatDateTime, formatTime, unbreakable } from "../../../shared/time-text";',
       'export { botLookingBadge, botLookingState } from "../../../shared/bot-looking";',
       'export { activityLookRun, lookRunning, lookWaitsOnYou } from "../../../shared/paused-look";',
+      'export { afterPauses, dayAndTime, dayHeading } from "../../../shared/message-times";',
       "",
     ].join("\n"),
   );

@@ -7,7 +7,8 @@
  * shared/proactivity-look-words.ts, shared/scheduled-time.ts and shared/person-time-zone.ts, and of
  * `withoutOpenBotNotes` in shared/openbot-notes.ts, and of `desktopStepEnding` in shared/desktop-step.ts with
  * `ownToolAttempt` and `ownToolFailedLabel`, and of `settingsAsk`, `routinesAsk`, `approvalPhrase` and `shareWords` in
- * shared/tool-name.ts (scripts/generate-mobile-shared.ts).
+ * shared/tool-name.ts, and of `afterPauses`, `dayHeading` and `dayAndTime` in shared/message-times.ts
+ * (scripts/generate-mobile-shared.ts).
  */
 
 /** A tool call's name in words. */
@@ -324,3 +325,17 @@ export function lookRunning(run: LookRun | null | undefined): boolean;
 export function activityLookRun(look: {
   outcome: { state: string; pausedRunId?: string | null };
 }): LookRun;
+
+/**
+ * Which messages a day-and-time line goes over, by their place in `times`, oldest first: the first with a time,
+ * and each said more than 30 minutes after the one with a time before it (shared/message-times.ts).
+ */
+export function afterPauses(
+  times: readonly (string | null | undefined)[],
+): Set<number>;
+
+/** A day as a heading over what happened on it: "Today", "Yesterday", "November 23" (shared/message-times.ts). */
+export function dayHeading(iso: string | null | undefined, now?: Date): string;
+
+/** The day and time over messages sent after a pause: "Today, 11:45 AM" (shared/message-times.ts). */
+export function dayAndTime(iso: string | null | undefined, now?: Date): string;
